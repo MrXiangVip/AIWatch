@@ -10,5 +10,5 @@ idf_component_register(
         "watch_ui.c"
         "lvgl_port.c"
     INCLUDE_DIRS "."
-    REQUIRES esp_http_client esp_wifi esp_event esp_netif nvs_flash esp_timer esp_lcd esp_lcd_qemu_rgb ${aiwatch_platform_requires}
+    REQUIRES esp_http_client esp_wifi esp_event esp_netif esp_eth nvs_flash esp_timer esp_lcd esp_lcd_qemu_rgb ${aiwatch_platform_requires}
 )

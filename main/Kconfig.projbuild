@@ -7,13 +7,47 @@ config AIWATCH_BACKEND_URL
         HTTP endpoint used by the watch to refresh its state. 10.0.2.2 is
         reachable from the default QEMU user-mode network.
 
+config AIWATCH_NET_WIFI_ENABLE
+    bool "Enable Wi-Fi STA uplink"
+    default y
+    help
+        Build in and start the Wi-Fi station. This is the normal uplink on
+        real ESP32-S3 hardware. When the SSID is empty, Wi-Fi is not started
+        at boot but the code remains compiled in.
+
 config AIWATCH_WIFI_SSID
     string "Wi-Fi SSID"
     default ""
+    depends on AIWATCH_NET_WIFI_ENABLE
 
 config AIWATCH_WIFI_PASSWORD
     string "Wi-Fi password"
     default ""
+    depends on AIWATCH_NET_WIFI_ENABLE
+
+config AIWATCH_NET_ETH_QEMU_ENABLE
+    bool "Enable QEMU OpenCores Ethernet uplink"
+    default n
+    depends on ETH_USE_OPENETH
+    help
+        Build in the OpenCores Ethernet driver used by QEMU user-mode
+        networking. This driver is not supported on a real ESP32-S3 chip.
+
+config AIWATCH_NET_WIFI_PRIORITY
+    int "Wi-Fi route priority"
+    range 0 100
+    default 10
+    depends on AIWATCH_NET_WIFI_ENABLE
+    help
+        Higher values are preferred when multiple uplinks have an IP address.
+
+config AIWATCH_NET_ETH_PRIORITY
+    int "QEMU Ethernet route priority"
+    range 0 100
+    default 20
+    depends on AIWATCH_NET_ETH_QEMU_ENABLE
+    help
+        Higher values are preferred when multiple uplinks have an IP address.
 
 config AIWATCH_DISPLAY_WIDTH
     int "Display width"

@@ -15,9 +15,20 @@ CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
 # CONFIG_ESPTOOLPY_FLASHMODE_QIO is not set
 
-# QEMU 不模拟 Wi-Fi；SSID 留空时固件会跳过 esp_wifi_init。
+# QEMU 不模拟 Wi-Fi 射频。保留 Wi-Fi 代码编译以验证双链路共存，
+# 但 SSID 为空时不会执行 esp_wifi_start()；QEMU 实际流量走 open_eth。
+CONFIG_AIWATCH_NET_WIFI_ENABLE=y
 CONFIG_AIWATCH_WIFI_SSID=""
 CONFIG_AIWATCH_WIFI_PASSWORD=""
+
+# QEMU 用户模式网络：guest 通过 DHCP 获得 10.0.2.15，
+# 访问宿主机服务用 10.0.2.2（例如 http://10.0.2.2:8080）。
+CONFIG_AIWATCH_NET_ETH_QEMU_ENABLE=y
+CONFIG_ETH_USE_OPENETH=y
+
+# 两个 netif 都获得 IP 时优先以太网；以太网断开后自动切回仍在线的 Wi-Fi。
+CONFIG_AIWATCH_NET_WIFI_PRIORITY=10
+CONFIG_AIWATCH_NET_ETH_PRIORITY=20
 
 # 使用 QEMU 虚拟 RGB framebuffer 而不是真机 ST7789 SPI。
 # 运行时必须带显示后端：scripts\run-qemu.ps1 -Graphics

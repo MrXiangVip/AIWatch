@@ -4,10 +4,14 @@
 #include <string.h>
 
 #include "cJSON.h"
+#include "esp_eth.h"
+#include "esp_eth_mac_openeth.h"
+#include "esp_eth_netif_glue.h"
 #include "esp_event.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_netif_defaults.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
@@ -19,8 +23,14 @@
 #include "watch_ui.h"
 
 static const char *TAG = "aiwatch.app";
-static EventGroupHandle_t s_wifi_events;
-static const int WIFI_READY_BIT = BIT0;
+
+#define WIFI_READY_BIT BIT0
+#define ETH_READY_BIT  BIT1
+
+static EventGroupHandle_t s_net_events;
+static esp_netif_t *s_wifi_netif;
+static esp_netif_t *s_eth_netif;
+static esp_netif_t *s_default_netif;
 
 typedef struct {
     char *data;
@@ -118,32 +128,171 @@ static bool fetch_state(watch_state_t *state)
     return ok;
 }
 
-static void wifi_event_handler(void *arg, esp_event_base_t event_base,
-                               int32_t event_id, void *event_data)
+static EventBits_t net_ready_mask(void)
 {
-    (void)arg;
-    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
-        esp_wifi_connect();
-    } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
-        xEventGroupClearBits(s_wifi_events, WIFI_READY_BIT);
-        esp_wifi_connect();
-        ESP_LOGI(TAG, "Wi-Fi disconnected, retrying");
-    } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
-        ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
-        ESP_LOGI(TAG, "Wi-Fi ready, IP=" IPSTR, IP2STR(&event->ip_info.ip));
-        xEventGroupSetBits(s_wifi_events, WIFI_READY_BIT);
-    }
+    EventBits_t mask = 0;
+#if CONFIG_AIWATCH_NET_WIFI_ENABLE
+    mask |= WIFI_READY_BIT;
+#endif
+#if CONFIG_AIWATCH_NET_ETH_QEMU_ENABLE && CONFIG_ETH_USE_OPENETH
+    mask |= ETH_READY_BIT;
+#endif
+    return mask;
 }
 
+static int net_uplink_priority(EventBits_t ready_bit)
+{
+#if CONFIG_AIWATCH_NET_WIFI_ENABLE
+    if (ready_bit == WIFI_READY_BIT) {
+        return CONFIG_AIWATCH_NET_WIFI_PRIORITY;
+    }
+#endif
+#if CONFIG_AIWATCH_NET_ETH_QEMU_ENABLE && CONFIG_ETH_USE_OPENETH
+    if (ready_bit == ETH_READY_BIT) {
+        return CONFIG_AIWATCH_NET_ETH_PRIORITY;
+    }
+#endif
+    return -1;
+}
+
+static esp_netif_t *net_uplink_netif(EventBits_t ready_bit)
+{
+#if CONFIG_AIWATCH_NET_WIFI_ENABLE
+    if (ready_bit == WIFI_READY_BIT) {
+        return s_wifi_netif;
+    }
+#endif
+#if CONFIG_AIWATCH_NET_ETH_QEMU_ENABLE && CONFIG_ETH_USE_OPENETH
+    if (ready_bit == ETH_READY_BIT) {
+        return s_eth_netif;
+    }
+#endif
+    return NULL;
+}
+
+static const char *net_uplink_name(EventBits_t ready_bit)
+{
+#if CONFIG_AIWATCH_NET_WIFI_ENABLE
+    if (ready_bit == WIFI_READY_BIT) {
+        return "Wi-Fi";
+    }
+#endif
+#if CONFIG_AIWATCH_NET_ETH_QEMU_ENABLE && CONFIG_ETH_USE_OPENETH
+    if (ready_bit == ETH_READY_BIT) {
+        return "Ethernet";
+    }
+#endif
+    return "unknown";
+}
+
+// Pick the highest-priority uplink that currently has an IP address. This is
+// called from IP/link events, so fail softly and leave the previous default
+// netif untouched if the stack rejects the switch.
+static void net_update_default_uplink(void)
+{
+    EventBits_t ready = xEventGroupGetBits(s_net_events);
+    const EventBits_t candidates[] = {
+#if CONFIG_AIWATCH_NET_WIFI_ENABLE
+        WIFI_READY_BIT,
+#endif
+#if CONFIG_AIWATCH_NET_ETH_QEMU_ENABLE && CONFIG_ETH_USE_OPENETH
+        ETH_READY_BIT,
+#endif
+        0,
+    };
+
+    EventBits_t best_bit = 0;
+    int best_priority = -1;
+    for (size_t i = 0; candidates[i] != 0; ++i) {
+        EventBits_t bit = candidates[i];
+        if ((ready & bit) == 0) {
+            continue;
+        }
+        int priority = net_uplink_priority(bit);
+        if (priority > best_priority) {
+            best_priority = priority;
+            best_bit = bit;
+        }
+    }
+
+    if (best_bit == 0) {
+        return;
+    }
+
+    esp_netif_t *target = net_uplink_netif(best_bit);
+    if (target == NULL || target == s_default_netif) {
+        return;
+    }
+
+    esp_err_t err = esp_netif_set_default_netif(target);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "failed to select %s as default netif: %s",
+                 net_uplink_name(best_bit), esp_err_to_name(err));
+        return;
+    }
+
+    s_default_netif = target;
+    ESP_LOGI(TAG, "Default uplink: %s (priority %d)",
+             net_uplink_name(best_bit), best_priority);
+}
+
+static void net_event_handler(void *arg, esp_event_base_t event_base,
+                              int32_t event_id, void *event_data)
+{
+    (void)arg;
+    (void)event_base;
+    (void)event_id;
+    (void)event_data;
+
+#if CONFIG_AIWATCH_NET_WIFI_ENABLE
+    if (event_base == WIFI_EVENT) {
+        if (event_id == WIFI_EVENT_STA_START) {
+            esp_wifi_connect();
+        } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
+            xEventGroupClearBits(s_net_events, WIFI_READY_BIT);
+            net_update_default_uplink();
+            ESP_LOGW(TAG, "Wi-Fi disconnected, retrying");
+            esp_wifi_connect();
+        }
+        return;
+    }
+
+    if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+        const ip_event_got_ip_t *event = (const ip_event_got_ip_t *)event_data;
+        xEventGroupSetBits(s_net_events, WIFI_READY_BIT);
+        ESP_LOGI(TAG, "Wi-Fi ready, IP=" IPSTR, IP2STR(&event->ip_info.ip));
+        net_update_default_uplink();
+        return;
+    }
+#endif // CONFIG_AIWATCH_NET_WIFI_ENABLE
+
+#if CONFIG_AIWATCH_NET_ETH_QEMU_ENABLE && CONFIG_ETH_USE_OPENETH
+    if (event_base == ETH_EVENT && event_id == ETHERNET_EVENT_DISCONNECTED) {
+        xEventGroupClearBits(s_net_events, ETH_READY_BIT);
+        net_update_default_uplink();
+        ESP_LOGW(TAG, "Ethernet link down");
+        return;
+    }
+
+    if (event_base == IP_EVENT && event_id == IP_EVENT_ETH_GOT_IP) {
+        const ip_event_got_ip_t *event = (const ip_event_got_ip_t *)event_data;
+        xEventGroupSetBits(s_net_events, ETH_READY_BIT);
+        ESP_LOGI(TAG, "Ethernet ready, IP=" IPSTR, IP2STR(&event->ip_info.ip));
+        net_update_default_uplink();
+    }
+#endif // QEMU Ethernet
+}
+
+#if CONFIG_AIWATCH_NET_WIFI_ENABLE
 static void wifi_init(void)
 {
-    esp_netif_create_default_wifi_sta();
+    s_wifi_netif = esp_netif_create_default_wifi_sta();
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID,
-                                               &wifi_event_handler, NULL));
+                                               &net_event_handler, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
-                                               &wifi_event_handler, NULL));
+                                               &net_event_handler, NULL));
     wifi_config_t wifi_config = {0};
     snprintf((char *)wifi_config.sta.ssid, sizeof(wifi_config.sta.ssid), "%s",
              CONFIG_AIWATCH_WIFI_SSID);
@@ -154,15 +303,52 @@ static void wifi_init(void)
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
 }
+#endif // CONFIG_AIWATCH_NET_WIFI_ENABLE
+
+#if CONFIG_AIWATCH_NET_ETH_QEMU_ENABLE && CONFIG_ETH_USE_OPENETH
+static void eth_qemu_init(void)
+{
+    // QEMU user-mode networking provides DHCP and reaches the host via
+    // 10.0.2.2; the emulated PHY is a DP83848-compatible IEEE 802.3 device.
+    esp_netif_config_t netif_cfg = ESP_NETIF_DEFAULT_ETH();
+    s_eth_netif = esp_netif_new(&netif_cfg);
+    configASSERT(s_eth_netif != NULL);
+
+    eth_mac_config_t mac_config = ETH_MAC_DEFAULT_CONFIG();
+    esp_eth_mac_t *mac = esp_eth_mac_new_openeth(&mac_config);
+    configASSERT(mac != NULL);
+
+    eth_phy_config_t phy_config = ETH_PHY_DEFAULT_CONFIG();
+    phy_config.reset_gpio_num = -1;  // no physical reset line in QEMU
+    esp_eth_phy_t *phy = esp_eth_phy_new_generic(&phy_config);
+    configASSERT(phy != NULL);
+
+    esp_eth_config_t eth_config = ETH_DEFAULT_CONFIG(mac, phy);
+    esp_eth_handle_t eth_handle = NULL;
+    ESP_ERROR_CHECK(esp_eth_driver_install(&eth_config, &eth_handle));
+
+    esp_eth_netif_glue_handle_t glue = esp_eth_new_netif_glue(eth_handle);
+    configASSERT(glue != NULL);
+    ESP_ERROR_CHECK(esp_netif_attach(s_eth_netif, glue));
+
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP,
+                                               &net_event_handler, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_register(ETH_EVENT,
+                                               ETHERNET_EVENT_DISCONNECTED,
+                                               &net_event_handler, NULL));
+    ESP_ERROR_CHECK(esp_eth_start(eth_handle));
+    ESP_LOGI(TAG, "QEMU open_eth started, waiting for DHCP");
+}
+#endif
 
 static void watch_refresh_task(void *arg)
 {
     (void)arg;
     watch_state_t state = {
         .time = "--:--",
-        .date = "Waiting for Wi-Fi",
+        .date = "Waiting for network",
         .weather = "offline",
-        .ai_message = "Connect Wi-Fi to get your daily brief.",
+        .ai_message = "Connect to the network to get your daily brief.",
         .steps = 0,
         .heart_rate = 0,
         .battery = 0,
@@ -174,12 +360,20 @@ static void watch_refresh_task(void *arg)
         lvgl_port_unlock();
     }
 
+    EventBits_t ready_mask = net_ready_mask();
+    if (ready_mask == 0) {
+        ESP_LOGW(TAG, "No network uplink enabled; staying offline");
+        while (true) {
+            vTaskDelay(pdMS_TO_TICKS(60000));
+        }
+    }
+
     while (true) {
-        // Do not touch DNS/HTTP until the station has an IP address. With no
-        // Wi-Fi (e.g. the QEMU virtual board) this blocks forever and leaves
-        // the UI on its offline screen instead of driving lwIP into an assert.
-        xEventGroupWaitBits(s_wifi_events, WIFI_READY_BIT,
-                            pdFALSE, pdTRUE, portMAX_DELAY);
+        // Wait for any enabled uplink to obtain an IP. Event bits are not
+        // cleared here: they represent current link state and are cleared by
+        // disconnect events, so a still-connected second uplink keeps working.
+        xEventGroupWaitBits(s_net_events, ready_mask,
+                            pdFALSE, pdFALSE, portMAX_DELAY);
         bool connected = fetch_state(&state);
         if (lvgl_port_lock(100)) {
             watch_ui_set_connection(connected);
@@ -207,21 +401,37 @@ void app_main(void)
         lvgl_port_unlock();
     }
 
-    // The event group and lwIP/netif stack exist even when Wi-Fi is not
-    // configured, so the refresh task can wait on WIFI_READY_BIT safely.
-    s_wifi_events = xEventGroupCreate();
-    if (s_wifi_events == NULL) {
-        ESP_LOGE(TAG, "failed to create Wi-Fi event group");
+    // The event group and lwIP/netif stack exist regardless of which uplinks
+    // are enabled, so the refresh task can wait on their IP-ready bits safely.
+    s_net_events = xEventGroupCreate();
+    if (s_net_events == NULL) {
+        ESP_LOGE(TAG, "failed to create network event group");
         abort();
     }
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
+#if CONFIG_AIWATCH_NET_WIFI_ENABLE
     if (strlen(CONFIG_AIWATCH_WIFI_SSID) > 0) {
         wifi_init();
     } else {
-        ESP_LOGW(TAG, "AIWATCH_WIFI_SSID is empty; HTTP refresh will remain offline");
+        ESP_LOGW(TAG, "AIWATCH_WIFI_SSID is empty; Wi-Fi uplink is not started");
     }
+#endif
+
+#if CONFIG_AIWATCH_NET_ETH_QEMU_ENABLE
+  #if CONFIG_ETH_USE_OPENETH
+    eth_qemu_init();
+  #else
+    ESP_LOGE(TAG, "QEMU Ethernet enabled but CONFIG_ETH_USE_OPENETH is disabled");
+  #endif
+#endif
+
+#if !CONFIG_AIWATCH_NET_WIFI_ENABLE && \
+    !(CONFIG_AIWATCH_NET_ETH_QEMU_ENABLE && CONFIG_ETH_USE_OPENETH)
+    ESP_LOGW(TAG, "No usable network uplink enabled; HTTP refresh will remain offline");
+#endif
+
     xTaskCreate(watch_refresh_task, "watch_refresh", 6144, NULL, 3, NULL);
     ESP_LOGI(TAG, "AIWatch firmware started, endpoint=%s", AIWATCH_BACKEND_URL);
 }
