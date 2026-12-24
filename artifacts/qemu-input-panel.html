@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AIWatch QEMU 按键面板</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    body { margin: 0; min-height: 100vh; background: #101418; color: #e8eef5; display: grid; place-items: center; }
+    main { width: min(420px, calc(100vw - 32px)); padding: 24px; border: 1px solid #2a3440; border-radius: 24px; background: #171d24; box-shadow: 0 20px 60px #0008; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    p { margin: 0 0 20px; color: #9aa8b6; font-size: 13px; line-height: 1.5; }
+    .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+    button { border: 0; border-radius: 18px; padding: 20px 10px; font-size: 17px; font-weight: 700; color: white; background: #2d6cdf; touch-action: none; user-select: none; cursor: pointer; }
+    button:active, button.active { transform: translateY(2px); filter: brightness(1.2); }
+    #voice { background: #8a4dd8; }
+    #back { background: #4b5968; }
+    .apps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .apps button { padding: 14px 10px; font-size: 14px; background: #24303c; border: 1px solid #344252; }
+    .status { margin-top: 18px; min-height: 42px; padding: 12px; border-radius: 12px; background: #0d1116; color: #9fe8b4; font: 12px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+    .hint { margin-top: 12px; font-size: 12px; color: #7f8d9b; }
+    kbd { padding: 1px 6px; border: 1px solid #3a4654; border-bottom-width: 2px; border-radius: 6px; background: #222b35; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>AIWatch QEMU 按键</h1>
+    <p>事件通过后端输入队列注入固件。Back/Home 按住 1.5 秒为长按；Voice 为按住按下、松开发送 release。</p>
+    <section class="keys">
+      <button id="back" data-action="back">Back</button>
+      <button id="home" data-action="home">Home</button>
+      <button id="voice" data-action="voice">Voice</button>
+    </section>
+    <section class="apps">
+      <button data-app="heart">打开心率</button>
+      <button data-app="steps">打开步数</button>
+      <button data-app="weather">打开天气</button>
+      <button data-app="settings">打开设置</button>
+    </section>
+    <div id="status" class="status">等待操作…</div>
+    <div class="hint">键盘：<kbd>Backspace</kbd> Back，<kbd>H</kbd> Home，按住 <kbd>V</kbd> Voice。</div>
+  </main>
+  <script>
+    const statusEl = document.getElementById('status');
+    let timer = null;
+    let longSent = false;
+
+    function show(text) {
+      statusEl.textContent = new Date().toLocaleTimeString() + '  ' + text;
+    }
+
+    async function send(payload) {
+      try {
+        const resp = await fetch('http://127.0.0.1:8080/api/v1/input/events', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) throw new Error(data.error || ('HTTP ' + resp.status));
+        show('#' + data.data.id + ' ' + payload.action + ' / ' + payload.phase);
+      } catch (err) {
+        show('发送失败：' + err.message);
+      }
+    }
+
+    function bindMomentary(button, longPress) {
+      const action = button.dataset.action;
+      const down = (ev) => {
+        ev.preventDefault();
+        button.classList.add('active');
+        longSent = false;
+        if (action === 'voice') {
+          send({action, phase: 'press'});
+          return;
+        }
+        if (longPress) {
+          timer = setTimeout(() => {
+            longSent = true;
+            send({action, phase: 'long'});
+          }, 1500);
+        }
+      };
+      const up = (ev) => {
+        ev.preventDefault();
+        button.classList.remove('active');
+        if (timer) { clearTimeout(timer); timer = null; }
+        if (action === 'voice') {
+          send({action, phase: 'release'});
+        } else if (!longSent) {
+          send({action, phase: 'short'});
+        }
+      };
+      button.addEventListener('pointerdown', down);
+      button.addEventListener('pointerup', up);
+      button.addEventListener('pointercancel', up);
+      button.addEventListener('pointerleave', (ev) => { if (ev.buttons) up(ev); });
+      button.addEventListener('contextmenu', ev => ev.preventDefault());
+    }
+
+    bindMomentary(document.getElementById('back'), true);
+    bindMomentary(document.getElementById('home'), true);
+    bindMomentary(document.getElementById('voice'), false);
+
+    document.querySelectorAll('[data-app]').forEach(button => {
+      button.addEventListener('click', () => send({
+        action: 'app_open', phase: 'short', app: button.dataset.app
+      }));
+    });
+
+    const keyMap = {Backspace: 'back', h: 'home', H: 'home', v: 'voice', V: 'voice'};
+    let heldKey = null;
+    window.addEventListener('keydown', (ev) => {
+      const action = keyMap[ev.key];
+      if (!action || ev.repeat) return;
+      ev.preventDefault();
+      heldKey = action;
+      document.getElementById(action).classList.add('active');
+      if (action === 'voice') send({action, phase: 'press'});
+      else timer = setTimeout(() => { longSent = true; send({action, phase: 'long'}); }, 1500);
+    });
+    window.addEventListener('keyup', (ev) => {
+      const action = keyMap[ev.key];
+      if (!action || heldKey !== action) return;
+      ev.preventDefault();
+      heldKey = null;
+      document.getElementById(action).classList.remove('active');
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (action === 'voice') send({action, phase: 'release'});
+      else if (!longSent) send({action, phase: 'short'});
+      longSent = false;
+    });
+  </script>
+</body>
+</html>
