@@ -6,4 +6,8 @@ dependencies:
       - if: "idf_version >=6.0"
   # Virtual framebuffer used only by the QEMU display backend.
   espressif/esp_lcd_qemu_rgb: "^1.0.2"
+  # Capacitive touch drivers and their shared LVGL/panel touch abstraction.
+  espressif/esp_lcd_touch: "^1.1.2"
+  espressif/esp_lcd_touch_cst816s: "^1.1.2"
+  espressif/esp_lcd_touch_ft5x06: "^1.1.1"
   idf: ">=5.1"

@@ -49,6 +49,122 @@ config AIWATCH_NET_ETH_PRIORITY
     help
         Higher values are preferred when multiple uplinks have an IP address.
 
+menu "Input and navigation"
+    config AIWATCH_INPUT_REMOTE_ENABLE
+        bool "Poll backend for virtual button/touch events"
+        default n
+        help
+            Development/QEMU input injection. The device polls a small
+            one-time-consumed event queue on the host backend.
+
+    config AIWATCH_INPUT_POLL_URL
+        string "Virtual input poll URL"
+        default "http://10.0.2.2:8080/api/v1/input/poll"
+        depends on AIWATCH_INPUT_REMOTE_ENABLE
+        help
+            QEMU user-mode networking reaches the host via 10.0.2.2.
+
+    config AIWATCH_TOUCH_ENABLE
+        bool "Enable capacitive touch input"
+        default y
+        help
+            Registers an LVGL pointer input device when valid I2C pins and a
+            supported touch controller are configured. If pins are -1 or the
+            controller does not answer, startup continues without touch.
+
+    choice AIWATCH_TOUCH_IC
+        prompt "Touch controller"
+        default AIWATCH_TOUCH_IC_CST816S
+        depends on AIWATCH_TOUCH_ENABLE
+
+        config AIWATCH_TOUCH_IC_CST816S
+            bool "CST816S/CST816D/CST816T"
+
+        config AIWATCH_TOUCH_IC_FT5X06
+            bool "FT5x06/FT6x36"
+    endchoice
+
+    config AIWATCH_TOUCH_I2C_PORT
+        int "Touch I2C controller port"
+        default 0
+        depends on AIWATCH_TOUCH_ENABLE
+
+    config AIWATCH_TOUCH_SDA_GPIO
+        int "Touch I2C SDA GPIO (-1 = not configured)"
+        default -1
+        depends on AIWATCH_TOUCH_ENABLE
+
+    config AIWATCH_TOUCH_SCL_GPIO
+        int "Touch I2C SCL GPIO (-1 = not configured)"
+        default -1
+        depends on AIWATCH_TOUCH_ENABLE
+
+    config AIWATCH_TOUCH_INT_GPIO
+        int "Touch interrupt GPIO (-1 = polling only)"
+        default -1
+        depends on AIWATCH_TOUCH_ENABLE
+
+    config AIWATCH_TOUCH_RST_GPIO
+        int "Touch reset GPIO (-1 = no hardware reset)"
+        default -1
+        depends on AIWATCH_TOUCH_ENABLE
+
+    config AIWATCH_TOUCH_X_MAX
+        int "Touch horizontal resolution"
+        default 240
+        depends on AIWATCH_TOUCH_ENABLE
+
+    config AIWATCH_TOUCH_Y_MAX
+        int "Touch vertical resolution"
+        default 240
+        depends on AIWATCH_TOUCH_ENABLE
+
+    config AIWATCH_TOUCH_SWAP_XY
+        bool "Swap touch X/Y coordinates"
+        default n
+        depends on AIWATCH_TOUCH_ENABLE
+
+    config AIWATCH_TOUCH_MIRROR_X
+        bool "Mirror touch X coordinate"
+        default n
+        depends on AIWATCH_TOUCH_ENABLE
+
+    config AIWATCH_TOUCH_MIRROR_Y
+        bool "Mirror touch Y coordinate"
+        default n
+        depends on AIWATCH_TOUCH_ENABLE
+
+    config AIWATCH_BUTTON_ENABLE
+        bool "Enable physical Back/Home/Voice buttons"
+        default y
+
+    config AIWATCH_BUTTON_BACK_GPIO
+        int "Back button GPIO (-1 = not configured)"
+        default -1
+        depends on AIWATCH_BUTTON_ENABLE
+
+    config AIWATCH_BUTTON_HOME_GPIO
+        int "Home button GPIO (-1 = not configured)"
+        default -1
+        depends on AIWATCH_BUTTON_ENABLE
+
+    config AIWATCH_BUTTON_VOICE_GPIO
+        int "Voice button GPIO (-1 = not configured)"
+        default -1
+        depends on AIWATCH_BUTTON_ENABLE
+
+    config AIWATCH_BUTTON_ACTIVE_LOW
+        bool "Buttons are active low (pressed = GPIO low)"
+        default y
+        depends on AIWATCH_BUTTON_ENABLE
+
+    config AIWATCH_BUTTON_LONG_PRESS_MS
+        int "Long-press threshold in milliseconds"
+        range 300 10000
+        default 1500
+        depends on AIWATCH_BUTTON_ENABLE
+endmenu
+
 config AIWATCH_DISPLAY_WIDTH
     int "Display width"
     range 1 480
@@ -72,6 +188,24 @@ config AIWATCH_DISPLAY_HEIGHT
     int "Display height"
     range 1 480
     default 240
+
+config AIWATCH_SCREEN_TIMEOUT_MS
+    int "Screen dim timeout in milliseconds"
+    range 0 600000
+    default 30000
+    help
+        Dim the backlight after this long without user input. Set to 0 to
+        disable auto-dim. Network refreshes do not count as user activity;
+        buttons and touch must call lvgl_port_notify_user_activity().
+
+config AIWATCH_BL_DIM_PERCENT
+    int "Dimmed backlight brightness percent"
+    range 0 100
+    default 5
+    help
+        Backlight duty cycle used after the inactivity timeout. Zero turns
+        the backlight off; a small value keeps the watch in a dim standby
+        state. QEMU has no PWM/backlight model and uses a dark overlay.
 
 config AIWATCH_LCD_SCLK_GPIO
     int "ST7789 SCLK GPIO"

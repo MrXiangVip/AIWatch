@@ -17,6 +17,23 @@ typedef struct {
     int8_t temperature_c;
 } watch_state_t;
 
+typedef enum {
+    WATCH_APP_NONE = 0,
+    WATCH_APP_HEART = 1,
+    WATCH_APP_STEPS = 2,
+    WATCH_APP_WEATHER = 3,
+    WATCH_APP_SETTINGS = 4,
+} watch_app_id_t;
+
 void watch_ui_init(void);
 void watch_ui_set_state(const watch_state_t *state);
 void watch_ui_set_connection(bool connected);
+
+/* Page navigation. Every function must be called while holding the LVGL lock. */
+void watch_ui_show_watch(void);
+void watch_ui_show_apps(void);
+void watch_ui_show_app_detail(watch_app_id_t app);
+void watch_ui_show_voice(const char *line1, const char *line2);
+
+/* Transient hint used for anti-mistouch feedback. LVGL lock required. */
+void watch_ui_show_toast(const char *message);

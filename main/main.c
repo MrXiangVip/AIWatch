@@ -19,7 +19,12 @@
 #include "nvs_flash.h"
 
 #include "app_config.h"
+#include "button_input.h"
+#include "input_manager.h"
+#include "input_remote.h"
 #include "lvgl_port.h"
+#include "navigator.h"
+#include "touch_input.h"
 #include "watch_ui.h"
 
 static const char *TAG = "aiwatch.app";
@@ -401,6 +406,12 @@ void app_main(void)
         lvgl_port_unlock();
     }
 
+    if (!input_manager_init() || !navigator_start()) {
+        ESP_LOGE(TAG, "input/navigation initialization failed");
+    }
+    touch_input_init();
+    button_input_init();
+
     // The event group and lwIP/netif stack exist regardless of which uplinks
     // are enabled, so the refresh task can wait on their IP-ready bits safely.
     s_net_events = xEventGroupCreate();
@@ -432,6 +443,7 @@ void app_main(void)
     ESP_LOGW(TAG, "No usable network uplink enabled; HTTP refresh will remain offline");
 #endif
 
+    input_remote_start();
     xTaskCreate(watch_refresh_task, "watch_refresh", 6144, NULL, 3, NULL);
     ESP_LOGI(TAG, "AIWatch firmware started, endpoint=%s", AIWATCH_BACKEND_URL);
 }
