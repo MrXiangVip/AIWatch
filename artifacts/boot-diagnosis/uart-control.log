@@ -1,0 +1,13 @@
+0x40000400 in ?? ()
+Breakpoint 1 at 0x403c9264: file D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console.c, line 114.
+
+Thread 1 hit Breakpoint 1, bootloader_console_init () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console.c:114
+114	{
+Breakpoint 2 at 0x403c9100: file D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_init.c, line 42.
+
+Thread 1 hit Breakpoint 2, bootloader_read_bootloader_header () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_init.c:42
+42	{
+#0  bootloader_read_bootloader_header () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_init.c:42
+#1  0x403c8b74 in bootloader_init () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/esp32s3/bootloader_esp32s3.c:188
+#2  0x403c893e in call_start_cpu0 () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader/subproject/main/bootloader_start.c:34
+[Inferior 1 (process 1) detached]

@@ -1,0 +1,48 @@
+menu "AIWatch configuration"
+
+config AIWATCH_BACKEND_URL
+    string "Backend URL"
+    default "http://10.0.2.2:8080/api/v1/watch/state"
+    help
+        HTTP endpoint used by the watch to refresh its state. 10.0.2.2 is
+        reachable from the default QEMU user-mode network.
+
+config AIWATCH_WIFI_SSID
+    string "Wi-Fi SSID"
+    default ""
+
+config AIWATCH_WIFI_PASSWORD
+    string "Wi-Fi password"
+    default ""
+
+config AIWATCH_DISPLAY_WIDTH
+    int "Display width"
+    range 1 480
+    default 240
+
+config AIWATCH_DISPLAY_HEIGHT
+    int "Display height"
+    range 1 480
+    default 240
+
+config AIWATCH_LCD_SCLK_GPIO
+    int "ST7789 SCLK GPIO"
+    default 12
+
+config AIWATCH_LCD_MOSI_GPIO
+    int "ST7789 MOSI GPIO"
+    default 11
+
+config AIWATCH_LCD_CS_GPIO
+    int "ST7789 CS GPIO"
+    default 10
+
+config AIWATCH_LCD_DC_GPIO
+    int "ST7789 D/C GPIO"
+    default 9
+
+config AIWATCH_LCD_BL_GPIO
+    int "ST7789 backlight GPIO"
+    default 8
+
+endmenu

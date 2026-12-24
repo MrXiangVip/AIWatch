@@ -1,0 +1,49 @@
+0x40000288 in ?? ()
+  Id   Target Id                    Frame 
+* 1    Thread 1.1 (CPU#0 [running]) 0x40000288 in ?? ()
+  2    Thread 1.2 (CPU#1 [running]) 0x40043a40 in ?? ()
+pc             0x40000288          0x40000288
+ps             0x60136             393526
+exccause       0xf                 15
+excvaddr       0x3fc7ff54          1070071636
+epc1           0x403cd390          1077728144
+epc2           0x0                 0
+epc3           0x0                 0
+epc4           0x0                 0
+depc           0x40000348          1073742664
+vecbase        0x40000000          1073741824
+a0             0x3fc80000          1070071808
+a1             0x3fc7ff00          1070071552
+a2             0xfffffff8          -8
+a3             0x3ff1e427          1072817191
+a4             0x0                 0
+a5             0x3fc80990          1070074256
+bootloader_console_write_one_char_usb + 20 in section .iram_loader.text
+   0x403cd384 <bootloader_console_write_one_char_usb+8>:	addi.n	a10, a8, 1
+   0x403cd386 <bootloader_console_write_one_char_usb+10>:	s32i.n	a10, a9, 0
+   0x403cd388 <bootloader_console_write_one_char_usb+12>:	l32r	a9, 0x403cb930 (0x3fce27ec <cdc_txbuf>)
+   0x403cd38b <bootloader_console_write_one_char_usb+15>:	add.n	a9, a9, a8
+   0x403cd38d <bootloader_console_write_one_char_usb+17>:	addi	a8, a8, -63
+   0x403cd390 <bootloader_console_write_one_char_usb+20>:	s8i	a2, a9, 0
+   0x403cd393 <bootloader_console_write_one_char_usb+23>:	nsau	a9, a8
+   0x403cd396 <bootloader_console_write_one_char_usb+26>:	srli	a9, a9, 5
+   0x403cd399 <bootloader_console_write_one_char_usb+29>:	beqz.n	a8, 0x403cd3a5 <bootloader_console_write_one_char_usb+41>
+   0x403cd39b <bootloader_console_write_one_char_usb+31>:	addi	a2, a2, -10
+   0x403cd39e <bootloader_console_write_one_char_usb+34>:	movi.n	a8, 1
+   0x403cd3a0 <bootloader_console_write_one_char_usb+36>:	movnez	a8, a9, a2
+   0x4000033c:	ill
+   0x4000033f:	mul16s	a0, a0, a0
+   0x40000342:	lsi	f1, a13, 4
+   0x40000345:	addmi	a1, a1, 0xffffff00
+   0x40000348:	s32i	a0, a1, 84
+   0x4000034b:	rsr.excsave1	a0
+   0x4000034e:	s32i	a0, a1, 80
+   0x40000351:	s32i.n	a2, a1, 16
+   0x40000353:	s32i.n	a3, a1, 20
+   0x40000355:	l32r	a3, 0x4000016c (0x3fcedf68)
+   0x40000358:	rsr.exccause	a2
+   0x4000035b:	addx4	a3, a2, a3
+#0  0x40000288 in ?? ()
+#1  0x3fc80000 in ?? ()
+Backtrace stopped: previous frame identical to this frame (corrupt stack?)
+[Inferior 1 (process 1) detached]

@@ -1,0 +1,41 @@
+0x40000400 in ?? ()
+Breakpoint 1 at 0x403cd35c: file D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console_loader.c, line 40.
+
+Thread 1 hit Breakpoint 1, bootloader_console_flush_usb () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console_loader.c:40
+40	{
+#0  bootloader_console_flush_usb () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console_loader.c:40
+#1  0x403cd3a8 in bootloader_console_write_one_char_usb (ch=<optimized out>) at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console_loader.c:50
+#2  0x403cd3c1 in bootloader_console_write_char_usb (c=10 '\n') at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console_loader.c:61
+#3  0x40043cd8 in ?? ()
+#4  0x40044186 in ?? ()
+#5  0x40044284 in ?? ()
+#6  0x403c9220 in bootloader_print_banner () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_init.c:124
+#7  0x403c8b51 in bootloader_init () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/esp32s3/bootloader_esp32s3.c:175
+#8  0x403c893e in call_start_cpu0 () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader/subproject/main/bootloader_start.c:34
+$1 = 50
+$2 = 0x0
+Breakpoint 2 at 0x403cd37c: file D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console_loader.c, line 47.
+
+Thread 1 hit Breakpoint 2, bootloader_console_write_one_char_usb (ch=71 'G') at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console_loader.c:47
+47	{
+#0  bootloader_console_write_one_char_usb (ch=71 'G') at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console_loader.c:47
+#1  0x403cd3c1 in bootloader_console_write_char_usb (c=71 'G') at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console_loader.c:61
+#2  0x40043cd8 in ?? ()
+#3  0x40044186 in ?? ()
+#4  0x40044284 in ?? ()
+#5  0x40050de1 in ?? ()
+#6  0x40034e88 in ?? ()
+#7  0x400511b1 in ?? ()
+#8  0x403cd372 in bootloader_console_flush_usb () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console_loader.c:41
+#9  0x403cd3a8 in bootloader_console_write_one_char_usb (ch=<optimized out>) at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console_loader.c:50
+#10 0x403cd3c1 in bootloader_console_write_char_usb (c=10 '\n') at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_console_loader.c:61
+#11 0x40043cd8 in ?? ()
+#12 0x40044186 in ?? ()
+#13 0x40044284 in ?? ()
+#14 0x403c9220 in bootloader_print_banner () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/bootloader_init.c:124
+#15 0x403c8b51 in bootloader_init () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader_support/src/esp32s3/bootloader_esp32s3.c:175
+#16 0x403c893e in call_start_cpu0 () at D:/Code/AIWatch/esp-idf-env/v6.1.1/esp-idf/components/bootloader/subproject/main/bootloader_start.c:34
+$3 = 50
+pc             0x403cd37c          0x403cd37c <bootloader_console_write_one_char_usb>
+a1             0x3fceaff0          1070510064
+[Inferior 1 (process 1) detached]
