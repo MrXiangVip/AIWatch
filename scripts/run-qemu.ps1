@@ -2,8 +2,11 @@
 param(
     [string]$BuildDir = 'build',
     [switch]$Graphics,
+    [switch]$Headless,
     [double]$Seconds = 0,
-    [string]$LogPath = ''
+    [string]$LogPath = '',
+    [string]$Screenshot = '',
+    [double]$ShotAt = 8
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,7 +14,14 @@ $ErrorActionPreference = 'Stop'
 $aiwatchRoot = Split-Path -Parent $PSScriptRoot
 $qemuArgs = @('--build-dir', $BuildDir, '--seconds', $Seconds.ToString([Globalization.CultureInfo]::InvariantCulture))
 if ($Graphics) { $qemuArgs += '--graphics' }
+if ($Headless) { $qemuArgs += '--headless' }
 if ($LogPath) { $qemuArgs += @('--log', $LogPath) }
+if ($Screenshot) {
+    $qemuArgs += @(
+        '--screenshot', $Screenshot,
+        '--shot-at', $ShotAt.ToString([Globalization.CultureInfo]::InvariantCulture)
+    )
+}
 Push-Location $aiwatchRoot
 try {
     & (Join-Path $env:IDF_PYTHON_ENV_PATH 'Scripts\python.exe') (Join-Path $aiwatchRoot 'qemu\run_firmware.py') @qemuArgs

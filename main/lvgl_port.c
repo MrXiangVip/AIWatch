@@ -17,6 +17,10 @@
 
 #include "app_config.h"
 
+#ifdef CONFIG_AIWATCH_DISPLAY_QEMU_RGB
+#include "esp_lcd_qemu_rgb.h"
+#endif
+
 static const char *TAG = "aiwatch.lvgl";
 static SemaphoreHandle_t s_lvgl_mutex;
 static esp_lcd_panel_handle_t s_panel;
@@ -25,6 +29,7 @@ static lv_disp_drv_t s_disp_drv;
 static lv_color_t *s_buf1;
 static lv_color_t *s_buf2;
 
+#ifndef CONFIG_AIWATCH_DISPLAY_QEMU_RGB
 static bool panel_color_trans_done(esp_lcd_panel_io_handle_t panel_io,
                                    esp_lcd_panel_io_event_data_t *event_data,
                                    void *user_ctx)
@@ -35,15 +40,24 @@ static bool panel_color_trans_done(esp_lcd_panel_io_handle_t panel_io,
     lv_disp_flush_ready(disp_drv);
     return false;
 }
+#endif
 
 static void display_flush(lv_disp_drv_t *disp_drv, const lv_area_t *area, lv_color_t *color_map)
 {
     esp_err_t err = esp_lcd_panel_draw_bitmap(s_panel, area->x1, area->y1,
                                                area->x2 + 1, area->y2 + 1, color_map);
+#ifdef CONFIG_AIWATCH_DISPLAY_QEMU_RGB
+    // The QEMU RGB driver hands pixels to the emulator synchronously; there
+    // is no SPI transfer-done interrupt, so LVGL can recycle the buffer now.
+    (void)err;
+    lv_disp_flush_ready(disp_drv);
+#else
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "panel draw failed: %s", esp_err_to_name(err));
         lv_disp_flush_ready(disp_drv);
     }
+    // On success flush_ready() is called from panel_color_trans_done().
+#endif
 }
 
 static void lvgl_tick_callback(void *arg)
@@ -77,6 +91,16 @@ void lvgl_port_init(void)
     s_lvgl_mutex = xSemaphoreCreateMutex();
     configASSERT(s_lvgl_mutex != NULL);
 
+#ifdef CONFIG_AIWATCH_DISPLAY_QEMU_RGB
+    esp_lcd_rgb_qemu_config_t qemu_panel_cfg = {
+        .width = AIWATCH_DISPLAY_WIDTH,
+        .height = AIWATCH_DISPLAY_HEIGHT,
+        .bpp = RGB_QEMU_BPP_16,
+    };
+    ESP_ERROR_CHECK(esp_lcd_new_rgb_qemu(&qemu_panel_cfg, &s_panel));
+    ESP_ERROR_CHECK(esp_lcd_panel_reset(s_panel));
+    ESP_ERROR_CHECK(esp_lcd_panel_init(s_panel));
+#else
     spi_bus_config_t bus_cfg = {
         .sclk_io_num = CONFIG_AIWATCH_LCD_SCLK_GPIO,
         .mosi_io_num = CONFIG_AIWATCH_LCD_MOSI_GPIO,
@@ -122,6 +146,7 @@ void lvgl_port_init(void)
     };
     ESP_ERROR_CHECK(gpio_config(&backlight_cfg));
     ESP_ERROR_CHECK(gpio_set_level(CONFIG_AIWATCH_LCD_BL_GPIO, 1));
+#endif
 
     lv_init();
     size_t buffer_pixels = AIWATCH_DISPLAY_WIDTH * 40;

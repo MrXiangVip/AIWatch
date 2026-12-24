@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 build/
 build-qemu/
+build-qemu/
 managed_components/
 sdkconfig
 sdkconfig.old

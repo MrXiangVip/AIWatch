@@ -3,6 +3,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Sentinel for watch_state_t.temperature_c when no reading is available. */
+#define WATCH_TEMP_UNKNOWN INT8_MIN
+
 typedef struct {
     char time[6];
     char date[20];

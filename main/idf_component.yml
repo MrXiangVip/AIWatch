@@ -4,4 +4,6 @@ dependencies:
     version: "^1.7.19"
     rules:
       - if: "idf_version >=6.0"
+  # Virtual framebuffer used only by the QEMU display backend.
+  espressif/esp_lcd_qemu_rgb: "^1.0.2"
   idf: ">=5.1"

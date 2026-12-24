@@ -20,6 +20,20 @@ config AIWATCH_DISPLAY_WIDTH
     range 1 480
     default 240
 
+choice AIWATCH_DISPLAY_BACKEND
+    prompt "Display backend"
+    default AIWATCH_DISPLAY_ST7789
+    help
+        Select the panel driver. Real hardware uses the ST7789 over SPI;
+        QEMU uses the virtual RGB framebuffer (espressif/esp_lcd_qemu_rgb).
+
+config AIWATCH_DISPLAY_ST7789
+    bool "ST7789 SPI panel (real hardware)"
+
+config AIWATCH_DISPLAY_QEMU_RGB
+    bool "QEMU virtual RGB framebuffer"
+endchoice
+
 config AIWATCH_DISPLAY_HEIGHT
     int "Display height"
     range 1 480

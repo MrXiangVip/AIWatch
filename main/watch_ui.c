@@ -69,7 +69,7 @@ void watch_ui_init(void)
                                  lv_color_hex(0xF9C56B));
     s_steps_label = make_label(metrics, "STEPS  ----", LV_ALIGN_TOP_LEFT, 2, 25,
                                lv_color_hex(0xB5C7FF));
-    s_heart_label = make_label(metrics, "♥ --", LV_ALIGN_TOP_RIGHT, -2, 2,
+    s_heart_label = make_label(metrics, "HR --", LV_ALIGN_TOP_RIGHT, -2, 2,
                                lv_color_hex(0xFF7893));
     s_battery_label = make_label(metrics, "BAT --%", LV_ALIGN_TOP_RIGHT, -2, 25,
                                  lv_color_hex(0x7DE2A8));
@@ -84,8 +84,11 @@ void watch_ui_init(void)
     lv_obj_set_style_text_font(ai_title, LV_FONT_DEFAULT, LV_PART_MAIN);
     s_ai_label = make_label(ai_card, "Ready for your next move.", LV_ALIGN_BOTTOM_LEFT, 0, 0,
                             lv_color_hex(0xF5F7FF));
+    // Keep the message on a single truncated line; otherwise a long server
+    // message wraps upwards and overlaps the "AI BRIEF" title.
     lv_label_set_long_mode(s_ai_label, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(s_ai_label, 190);
+    lv_obj_set_width(s_ai_label, 196);
+    lv_obj_set_height(s_ai_label, 18);
 
     watch_state_t initial = {
         .time = "--:--",
@@ -95,7 +98,7 @@ void watch_ui_init(void)
         .steps = 0,
         .heart_rate = 0,
         .battery = 0,
-        .temperature_c = 0,
+        .temperature_c = WATCH_TEMP_UNKNOWN,
     };
     watch_ui_set_state(&initial);
 }
@@ -118,11 +121,15 @@ void watch_ui_set_state(const watch_state_t *state)
     char buffer[64];
     set_label_text(s_time_label, state->time);
     set_label_text(s_date_label, state->date);
-    snprintf(buffer, sizeof(buffer), "%d°C  %s", (int)state->temperature_c, state->weather);
+    if (state->temperature_c == WATCH_TEMP_UNKNOWN) {
+        snprintf(buffer, sizeof(buffer), "--°C  %s", state->weather);
+    } else {
+        snprintf(buffer, sizeof(buffer), "%d°C  %s", (int)state->temperature_c, state->weather);
+    }
     set_label_text(s_weather_label, buffer);
     snprintf(buffer, sizeof(buffer), "STEPS  %lu", (unsigned long)state->steps);
     set_label_text(s_steps_label, buffer);
-    snprintf(buffer, sizeof(buffer), "♥ %u", (unsigned)state->heart_rate);
+    snprintf(buffer, sizeof(buffer), "HR %u", (unsigned)state->heart_rate);
     set_label_text(s_heart_label, buffer);
     snprintf(buffer, sizeof(buffer), "BAT %u%%", (unsigned)state->battery);
     set_label_text(s_battery_label, buffer);

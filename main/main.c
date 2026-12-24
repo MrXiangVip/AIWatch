@@ -137,9 +137,6 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base,
 
 static void wifi_init(void)
 {
-    s_wifi_events = xEventGroupCreate();
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
     esp_netif_create_default_wifi_sta();
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
@@ -169,9 +166,20 @@ static void watch_refresh_task(void *arg)
         .steps = 0,
         .heart_rate = 0,
         .battery = 0,
-        .temperature_c = 0,
+        .temperature_c = WATCH_TEMP_UNKNOWN,
     };
+    if (lvgl_port_lock(1000)) {
+        watch_ui_set_connection(false);
+        watch_ui_set_state(&state);
+        lvgl_port_unlock();
+    }
+
     while (true) {
+        // Do not touch DNS/HTTP until the station has an IP address. With no
+        // Wi-Fi (e.g. the QEMU virtual board) this blocks forever and leaves
+        // the UI on its offline screen instead of driving lwIP into an assert.
+        xEventGroupWaitBits(s_wifi_events, WIFI_READY_BIT,
+                            pdFALSE, pdTRUE, portMAX_DELAY);
         bool connected = fetch_state(&state);
         if (lvgl_port_lock(100)) {
             watch_ui_set_connection(connected);
@@ -198,6 +206,16 @@ void app_main(void)
         watch_ui_init();
         lvgl_port_unlock();
     }
+
+    // The event group and lwIP/netif stack exist even when Wi-Fi is not
+    // configured, so the refresh task can wait on WIFI_READY_BIT safely.
+    s_wifi_events = xEventGroupCreate();
+    if (s_wifi_events == NULL) {
+        ESP_LOGE(TAG, "failed to create Wi-Fi event group");
+        abort();
+    }
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
 
     if (strlen(CONFIG_AIWATCH_WIFI_SSID) > 0) {
         wifi_init();
