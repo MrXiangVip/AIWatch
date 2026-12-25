@@ -52,7 +52,7 @@ aiwatch.app: Ethernet ready, IP=10.0.2.15
 
 日志的实际先后顺序可能受任务调度影响。必须进一步检查 framebuffer 截图能显示主界面。后端可用时主界面会显示 ONLINE 和服务提供的状态。
 
-浏览器打开 `http://127.0.0.1:8080/panel`，通过固件的输入事件轮询链路检查：Home 打开应用列表；应用按钮进入详情；Back 返回；Voice 按下和释放显示语音模拟状态；主界面长按 Back 调暗，Home 或 Voice 唤醒；无操作 30 秒自动调暗。
+浏览器打开 `http://127.0.0.1:8080/panel`，通过固件的输入事件轮询链路检查：表盘 Home 打开应用列表；应用按钮进入详情；应用列表 Back 短按/长按回表盘；应用页 Back 未被应用消费时，短按去列表、长按回表盘。Voice 按下和松开显示语音模拟状态，语音页 Home 去列表、Back 短按恢复原页、Back 长按回表盘。表盘 Back 长按或无操作 30 秒进入息屏（沿用低亮度调暗）；息屏时 Home 短按亮屏去表盘、Voice 按下亮屏进入语音、Back 不响应。完整规则见 [交互约定](../docs/interaction-spec.md)。
 
 QEMU RGB 驱动需要显示后端消费帧，使用 `-Graphics` 或 `-Headless`，不能仅仅关闭显示后端。`-Headless` 使用 SDL dummy 驱动，仍执行真实的 LVGL 绘制和虚拟屏幕输出。
 

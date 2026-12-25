@@ -11,6 +11,13 @@ namespace aiwatch {
 
 static const char *TAG = "aiwatch.nav";
 
+void Navigator::showWatchLocked()
+{
+    apps_.close();
+    page_ = Page::Watch;
+    ui_.showWatch();
+}
+
 void Navigator::showCurrentPageLocked()
 {
     switch (page_) {
@@ -86,14 +93,12 @@ void Navigator::handleEventLocked(const InputEvent *event, bool *want_dim)
             break;
         }
 
-        if (page_ == Page::Voice) {
-            closeVoiceLocked();
-        } else if (page_ == Page::Watch) {
+        if (page_ == Page::Watch) {
             page_ = Page::Apps;
             ui_.showApps();
-        } else if (page_ == Page::Application) {
-            // From an app detail, HOME returns to the app list. On the app list
-            // itself HOME is intentionally a no-op per product decision.
+        } else if (page_ == Page::Application || page_ == Page::Voice) {
+            // HOME leaves either an application or voice for the app list.
+            // On the app list itself HOME intentionally does nothing.
             apps_.close();
             page_ = Page::Apps;
             ui_.showApps();
@@ -104,6 +109,8 @@ void Navigator::handleEventLocked(const InputEvent *event, bool *want_dim)
         if (page_ == Page::Voice) {
             if (event->phase == InputPhase::Short) {
                 closeVoiceLocked();
+            } else if (event->phase == InputPhase::Long) {
+                showWatchLocked();
             }
             break;
         }
@@ -114,11 +121,12 @@ void Navigator::handleEventLocked(const InputEvent *event, bool *want_dim)
                 apps_.close();
                 page_ = Page::Apps;
                 ui_.showApps();
+            } else if (event->phase == InputPhase::Long) {
+                showWatchLocked();
             }
         } else if (page_ == Page::Apps) {
-            if (event->phase == InputPhase::Short) {
-                page_ = Page::Watch;
-                ui_.showWatch();
+            if (event->phase == InputPhase::Short || event->phase == InputPhase::Long) {
+                showWatchLocked();
             }
         } else if (page_ == Page::Watch) {
             if (event->phase == InputPhase::Short) {
@@ -168,9 +176,7 @@ void Navigator::handleEvent(const InputEvent *event)
         }
 
         if (home_wake) {
-            apps_.close();
-            page_ = Page::Watch;
-            ui_.showWatch();
+            showWatchLocked();
         } else {
             openVoiceLocked();
         }

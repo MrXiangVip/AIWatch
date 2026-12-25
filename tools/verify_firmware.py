@@ -61,7 +61,7 @@ try:
     initial.unlink(missing_ok=True)
     log.unlink(missing_ok=True)
     qemu = subprocess.Popen([sys.executable, str(ROOT/'qemu/run_firmware.py'),
-        '--build-dir', str(ROOT/'build-qemu'), '--headless', '--seconds', '150',
+        '--build-dir', str(ROOT/'build-qemu'), '--headless', '--seconds', '210',
         '--log', str(log), '--monitor-port', str(monitor_port),
         '--screenshot', str(initial), '--shot-at', '3'], cwd=ROOT)
     wait_for(lambda: log.exists() and 'Ethernet ready' in log.read_text(errors='replace'), seconds=45)
@@ -106,9 +106,16 @@ try:
         time.sleep(.85)
 
     face = shot('watch')
-    send('home')
-    apps = shot('apps')
-    assert apps != face
+    # DHCP readiness can precede remote input's first successful poll. That
+    # poll establishes a cursor and deliberately skips earlier events. HOME
+    # is safe to retry here because it is a no-op once the list is open.
+    for attempt in range(6):
+        send('home')
+        apps = shot('apps')
+        if apps != face:
+            break
+    else:
+        raise AssertionError('HOME did not open apps after remote-input startup retries')
     send('home')
     assert shot('apps-home') == apps, 'HOME should not leave the app list'
     # Each catalog entry has its own page. Direct app switching must balance exits.
@@ -161,12 +168,72 @@ try:
     assert shot('voice-wake') == listening, 'VOICE did not wake into listening page'
     send('voice', 'release')
     send('back')
-    print('Waiting 31 seconds to verify automatic inactivity dimming', flush=True)
+
+    def assert_watch(name):
+        # The clock can change; verify the next HOME opens the known app list
+        # instead of comparing a stale watch-face screenshot.
+        shot(name)
+        send('home')
+        assert shot(name + '-home') == apps, f'{name}: did not return to watch'
+        send('back')
+
+    # Long BACK from the list or an unconsumed application returns to watch.
+    send('home')
+    send('back', 'long')
+    assert_watch('apps-long-back')
+    send('app_open', app='steps')
+    send('back', 'long')
+    assert_watch('steps-long-back')
+
+    # Voice HOME always leaves for the list, regardless of its origin.
+    for origin in ('watch', 'heart'):
+        if origin == 'heart':
+            send('app_open', app='heart')
+        send('voice', 'press')
+        send('voice', 'release')
+        send('home')
+        assert shot('voice-home-from-' + origin) == apps, 'voice HOME must show apps'
+        send('back')
+
+    # Voice long BACK always goes to watch and must not restore its origin.
+    for origin in ('watch', 'apps', 'weather'):
+        if origin == 'apps':
+            send('home')
+        elif origin == 'weather':
+            send('app_open', app='weather')
+        send('voice', 'press')
+        send('back', 'long')
+        assert_watch('voice-long-back-from-' + origin)
+
+    # Sleep is the existing dim display state. Verify waking from a retained
+    # application, not only from the watch face used by manual sleep above.
+    send('app_open', app='heart')
+    before_sleep = shot('heart-before-sleep')
+    print('Waiting 31 seconds to verify automatic sleep from an application', flush=True)
     time.sleep(31)
     auto_dim = shot('auto-dim')
-    assert sum(auto_dim) < sum(wake)*.6, 'inactivity timer did not dim'
+    assert sum(auto_dim) < sum(before_sleep)*.6, 'inactivity timer did not dim'
+    for action, phase in [('back', 'press'), ('back', 'short'), ('back', 'long'),
+                          ('back', 'release'), ('home', 'long'), ('voice', 'release'),
+                          ('app_open', 'short')]:
+        send(action, phase, app_id=2 if action == 'app_open' else None)
+        assert shot('sleep-ignore-' + action + '-' + phase) == auto_dim, 'sleep accepted a non-wake input'
     send('home')
     assert sum(shot('auto-wake')) > sum(auto_dim)*1.7
+    assert_watch('sleep-home-watch')
+
+    send('app_open', app='settings')
+    settings_bright = shot('settings-before-sleep')
+    print('Waiting 31 seconds to verify VOICE wake from a sleeping application', flush=True)
+    time.sleep(31)
+    assert sum(shot('settings-sleep')) < sum(settings_bright)*.6
+    send('voice', 'press')
+    assert shot('settings-sleep-voice') == listening, 'sleep VOICE must wake into listening'
+    send('voice', 'release')
+    send('back')
+    assert shot('settings-sleep-restored') == details[3], 'short BACK lost the sleeping app'
+    send('back', 'long')
+    assert_watch('settings-sleep-long-back')
     runtime = log.read_text(errors='replace')
     assert 'AIWatch firmware started' in runtime
     assert 'Returned from app_main()' in runtime
@@ -176,12 +243,13 @@ try:
     # First enter creates each page once; repeat/open/voice must reuse cached pages.
     for app_id in range(1, 5):
         assert runtime.count(f'created app {app_id}') == 1, 'page was recreated'
-        expected = 2 if app_id in (1, 4) else 1
+        expected = {1: 4, 2: 2, 3: 2, 4: 4}[app_id]
         assert runtime.count(f'entered app {app_id}') == expected, 'unexpected onEnter count'
         assert runtime.count(f'exited app {app_id}') == expected, 'unbalanced onExit'
     assert 'created app 255' not in runtime
     print('FRAMEWORK_QEMU_VERIFY_OK startup=ok framebuffer=ok apps=4 lifecycle=ok '
-          'unknown_id=ok navigation=ok voice=ok dim_wake=ok inactivity=ok', flush=True)
+          'unknown_id=ok navigation=ok voice=ok long_back=ok voice_home=ok '
+          'dim_wake=ok sleep_filter=ok inactivity=ok', flush=True)
 finally:
     if qemu and qemu.poll() is None:
         try:

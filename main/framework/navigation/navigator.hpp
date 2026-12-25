@@ -18,6 +18,7 @@ private:
     enum class Page { Watch, Apps, Application, Voice };
     static void taskEntry(void* arg);
     void showCurrentPageLocked();
+    void showWatchLocked();
     void openVoiceLocked();
     void closeVoiceLocked();
     void handleEventLocked(const InputEvent* event, bool* want_dim);

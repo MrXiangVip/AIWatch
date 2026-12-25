@@ -14,7 +14,7 @@ AIWatch 是一个面向 ESP32-S3 的智能手表参考固件工程，包含 LVGL
 * `qemu/qemu_runner.py`：Python 界面预览，文件名为兼容旧调用保留，不执行 ESP32-S3 指令或 LVGL。
 * `scripts/`：Windows PowerShell 和 Linux/macOS shell 启动脚本。
 * `tools/smoke_test.py`：检查模拟后端接口和 Python 预览输出。
-* `tools/verify_firmware.py`：在真实 QEMU 中验证四个应用、生命周期、导航、语音、调暗与唤醒。
+* `tools/verify_firmware.py`：在真实 QEMU 中验证四个应用、生命周期、长按返回、语音导航、息屏与唤醒。
 
 ## 直接运行
 
@@ -119,7 +119,7 @@ python qemu/ppm_to_png.py artifacts/qemu-real.ppm artifacts/qemu-real.png
 
 `run-qemu.ps1` 不重新编译固件，需要显式指定 `-BuildDir build-qemu`。脚本合并 bootloader、分区表和应用为 8 MB Flash 镜像后运行真实 QEMU。`-Seconds` 到时返回 124，按 Ctrl+C 停止返回 130。
 
-确认日志出现 `AIWatch firmware started`、`Returned from app_main()` 和 `Ethernet ready`，再检查 240×240 framebuffer 截图。浏览器访问 `http://127.0.0.1:8080/panel` 可投递虚拟按键。详见 [QEMU 使用与历史启动问题](qemu/README.md)、[C++ 固件结构](docs/cpp-architecture.md) 和 [QEMU 显示性能与对比方法](docs/qemu-display-performance.md)。
+确认日志出现 `AIWatch firmware started`、`Returned from app_main()` 和 `Ethernet ready`，再检查 240×240 framebuffer 截图。浏览器访问 `http://127.0.0.1:8080/panel` 可投递虚拟按键。详见 [交互约定](docs/interaction-spec.md)、[QEMU 使用与历史启动问题](qemu/README.md)、[C++ 固件结构](docs/cpp-architecture.md) 和 [QEMU 显示性能与对比方法](docs/qemu-display-performance.md)。
 
 真机 `build/` 默认使用 USB CDC、ST7789 和 Wi-Fi，不能代替专用 QEMU 构建。历史 USB CDC bootloader 阻塞已通过 QEMU 配置中的 UART0 控制台解决。
 
