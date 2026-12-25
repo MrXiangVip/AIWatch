@@ -83,7 +83,7 @@ def main() -> int:
         "-serial", "stdio", "-monitor", monitor,
     ]
     child_env = os.environ.copy()
-    if args.headless or args.screenshot:
+    if args.headless or (args.screenshot and not args.graphics):
         # SDL still owns the display surface; the dummy video driver simply
         # does not map a host window, which is enough for frame consumption.
         child_env.setdefault("SDL_VIDEODRIVER", "dummy")

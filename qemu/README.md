@@ -1,42 +1,70 @@
-# 固件仿真与 Python 预览
+# 真实 QEMU 与 Python 预览
 
-## 当前结果（2026-12-24）
+## 真实固件仿真
 
-- 乐鑫 QEMU `esp_develop_9.2.2_20260417` 已安装，支持 `-M esp32s3`。
-- `build/aiwatch.bin` 为 738880 字节，已与 bootloader、分区表合并为 8 MB Flash 镜像并实际加载。
-- 串口进入 ROM、加载 bootloader 后没有应用输出。GDB 等待 `app_main` 25 秒未命中；运行时 CPU0 PC 为 `0x40000288`，该处为自跳转指令。
-- **尚未验证应用或真实 LVGL 界面运行成功。** 当前 USB CDC 控制台、ST7789 和 Wi-Fi 路径需要进一步适配。不能将 ROM 输出或 Python 预览的成功当成固件运行成功。
-- 日志：`artifacts/native-qemu.log`、`artifacts/native-qemu-gdb.log`、`artifacts/native-qemu-backtrace.log`。
+本地乐鑫 QEMU 支持 `esp32s3`。固件使用 C++17；QEMU 与真机共用源码，通过独立的 `sdkconfig` 选择底层驱动。
 
-## 启动阻塞原因（GDB 已定位）
-
-当前 `sdkconfig.defaults` 和已构建镜像启用了 `CONFIG_ESP_CONSOLE_USB_CDC=y`。乐鑫 QEMU 的 ESP32-S3 模型不支持 USB 外设，见[官方外设支持表](https://github.com/espressif/esp-toolchain-docs/blob/main/qemu/README.md)。
-
-GDB 在第一条 bootloader banner 的 USB flush 处读到 `uart_acm_dev == 0`。`cdc_acm_fifo_fill()` 随后进入 ROM 异常处理；异常输出又调用 `bootloader_console_write_one_char_usb()`，形成重复进入 USB 输出路径的调用栈。最终现场中 `EPC1=0x403cd390` 对应 USB 字符缓冲区写入，CPU0 停在 ROM 异常循环 `0x40000288`。
-
-对照实验仅在一个独立 QEMU 进程中用 GDB 让 `bootloader_console_init()` 提前返回，保留 ROM 的 UART 输出，随后成功打印 bootloader banner，并命中 `bootloader_read_bootloader_header()`。这验证了当前启动阻塞来自 USB 控制台；实验没有修改工程配置或固件文件，也不代表应用或显示已经跑通。
-
-证据：`artifacts/boot-diagnosis/usb-calls.log`、`registers.log`、`uart-control.log` 和 `uart-control-serial.log`。
-
-正式修复需要为仿真构建选择 UART0 控制台（`CONFIG_ESP_CONSOLE_UART_DEFAULT=y`，禁用 `CONFIG_ESP_CONSOLE_USB_CDC` 及 USB Serial/JTAG 控制台），重新编译 **bootloader 和应用**，然后再生成 QEMU Flash 镜像。只修改 QEMU 的 `-serial` 参数不会改变已编入固件的控制台驱动。之后仍需接入虚拟 framebuffer 和适合 QEMU 的网络路径。
-
-## 加载当前固件
+首次构建：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-qemu.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-qemu.ps1
 ```
 
-脚本自动激活本地 ESP-IDF，使用 `build/flasher_args.json` 和 `build/flash_args` 合并已生成的二进制文件，不重新编译或修改应用二进制。QEMU 使用真实 `esp32s3` 机器，按 Ctrl+C 停止。指定其他构建目录可用 `-BuildDir`。
-
-限时观察并保存日志：
+产物和配置放在 `build-qemu/`，不会覆盖真机的 `build/` 和根目录 `sdkconfig`。已有 QEMU 配置时用增量构建：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-qemu.ps1 -Seconds 10 -LogPath artifacts/native-qemu.log
+. .\scripts\activate-esp-idf.ps1
+idf.py -B build-qemu "-DSDKCONFIG=$PWD/build-qemu/sdkconfig" build
 ```
 
-观察时间到达后返回 124，不表示应用启动成功。Linux/macOS 在安装乐鑫 QEMU 并激活 ESP-IDF 后可执行 `python qemu/run_firmware.py`，或 `scripts/start.sh --native-qemu`。
-code
-`-Graphics` 只打开 QEMU 的 SDL 显示窗口。真实画面需要固件采用 [espressif/esp_lcd_qemu_rgb 虚拟 framebuffer 驱动](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32s3/api-guides/tools/qemu.html#graphics-support)；当前 ST7789 SPI 驱动尚未接入它。
+先启动后端：
+
+```powershell
+python backend/server.py --host 127.0.0.1 --port 8080
+```
+
+另开终端打开 QEMU 窗口：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-qemu.ps1 -BuildDir build-qemu -Graphics
+```
+
+无窗口运行并截图：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-qemu.ps1 -BuildDir build-qemu -Headless -Seconds 15 -LogPath artifacts/native-qemu.log -Screenshot artifacts/qemu-real.ppm -ShotAt 8
+python qemu/ppm_to_png.py artifacts/qemu-real.ppm artifacts/qemu-real.png
+```
+
+运行器合并已有的 bootloader、分区表和应用，不执行编译。默认构建目录仍是 `build/`，必须传 `-BuildDir build-qemu`。`-Seconds` 到时返回 124，只表示观察结束。
+
+## 验证依据
+
+启动链路应出现：
+
+```text
+main_task: Calling app_main()
+aiwatch.lvgl: LVGL display ready (240x240)
+aiwatch.app: AIWatch firmware started
+main_task: Returned from app_main()
+aiwatch.app: Ethernet ready, IP=10.0.2.15
+```
+
+日志的实际先后顺序可能受任务调度影响。必须进一步检查 framebuffer 截图能显示主界面。后端可用时主界面会显示 ONLINE 和服务提供的状态。
+
+浏览器打开 `http://127.0.0.1:8080/panel`，通过固件的输入事件轮询链路检查：Home 打开应用列表；应用按钮进入详情；Back 返回；Voice 按下和释放显示语音模拟状态；主界面长按 Back 调暗，Home 或 Voice 唤醒；无操作 30 秒自动调暗。
+
+QEMU RGB 驱动需要显示后端消费帧，使用 `-Graphics` 或 `-Headless`，不能仅仅关闭显示后端。`-Headless` 使用 SDL dummy 驱动，仍执行真实的 LVGL 绘制和虚拟屏幕输出。
+
+QEMU 默认使用整帧绘图缓冲，每次重绘只提交一次；真机仍使用 40 行 DMA 双缓冲。诊断日志、内存代价以及分块/整帧对比命令见 [显示性能说明](../docs/qemu-display-performance.md)。
+
+## 历史启动阻塞
+
+早期将真机 USB CDC 固件直接加载到 QEMU，bootloader 的 USB 输出进入异常路径，最终停留在 ROM 地址 `0x40000288`。诊断记录保留在 `artifacts/boot-diagnosis/`。
+
+目前 `sdkconfig.qemu.defaults` 覆盖为 UART0 控制台和 DIO Flash，并选择虚拟 RGB framebuffer、Open Ethernet 和远程输入。修改这些配置后需要重编对应的 bootloader/应用；改变 QEMU 的 `-serial` 参数不能修改固件内的控制台实现。
+
+Open Ethernet 初始化可能报告不支持 multicast MAC filter；应以实际 DHCP、HTTP 状态刷新和持续运行情况判断网络是否可用。初始 DHCP 完成前也可能有远程输入连接失败日志。
 
 ## Python 预览
 
@@ -44,6 +72,4 @@ code
 .\scripts\start.ps1 -Frames 3
 ```
 
-`qemu_runner.py` 是 Python 编写的界面预览，访问模拟后端并绘制 `artifacts/qemu-frame.ppm`。它不加载 `.bin`/`.elf`，不执行 Xtensa 指令、FreeRTOS 或 LVGL。成功标记为 `HOST_PREVIEW_OK`。旧版输出中的 QEMU、bootloader 和 LVGL 启动标记不是真实执行证据，现已纠正。
-
-参考：[乐鑫 QEMU 使用指南](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32s3/api-guides/tools/qemu.html)。
+`qemu_runner.py` 访问后端并在宿主机上绘制 PPM，不执行 Xtensa 指令、FreeRTOS 或 LVGL，成功标记为 `HOST_PREVIEW_OK`。它适合快速检查后端和大致布局，不能代替真实 QEMU 验证。

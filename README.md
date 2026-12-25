@@ -1,15 +1,20 @@
 # AIWatch
 
-AIWatch 是一个面向 ESP32-S3 的智能手表参考固件工程，包含 LVGL 手表界面、模拟后端、Python 界面预览和真实 QEMU 启动脚本。默认屏幕为 240 x 240，使用 ST7789 SPI 屏幕，后端通过 HTTP 提供手表状态和 AI 简报。当前固件在 QEMU 中尚未完成应用启动；Python 预览不执行固件或 LVGL。
+AIWatch 是一个面向 ESP32-S3 的智能手表参考固件工程，包含 LVGL 手表界面、模拟后端、Python 界面预览和真实 QEMU 启动脚本。默认屏幕为 240 x 240，使用 ST7789 SPI 屏幕，后端通过 HTTP 提供手表状态和 AI 简报。固件使用 C++17；QEMU 路径采用独立配置和虚拟 RGB framebuffer。Python 预览不执行固件或 LVGL。
 
 ## 目录
 
-* `main/`：ESP-IDF 固件和 LVGL UI。
+* `main/apps/`：心率、步数、天气、设置应用，各自管理页面和交互。
+* `main/framework/`：应用生命周期、注册表、导航、统一输入、共享状态及公共 UI。
+* `main/system_ui/`：表盘、应用列表和语音页面。
+* `main/platform/`、`main/network/`：硬件适配与网络通信，由 `Application` 连接依赖。
+* `docs/cpp-architecture.md`：模块职责、生命周期、并发约定和扩展方式。
 * `backend/`：Python 标准库实现的模拟后端，提供状态、健康检查和事件接口。
 * `qemu/run_firmware.py`：使用乐鑫 QEMU 加载已构建的固件镜像。
 * `qemu/qemu_runner.py`：Python 界面预览，文件名为兼容旧调用保留，不执行 ESP32-S3 指令或 LVGL。
 * `scripts/`：Windows PowerShell 和 Linux/macOS shell 启动脚本。
 * `tools/smoke_test.py`：检查模拟后端接口和 Python 预览输出。
+* `tools/verify_firmware.py`：在真实 QEMU 中验证四个应用、生命周期、导航、语音、调暗与唤醒。
 
 ## 直接运行
 
@@ -68,10 +73,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\idf.ps1 --version
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\idf.ps1 build
 ```
 
-封装脚本使用 `--no-hints` 输出构建日志，避免异步命名管道。2026-12-24 已验证版本命令、
-Python 依赖检查和 ESP-IDF 工具检查。组件依赖条件和日期占位字符串长度错误已修复，
-本机随后已生成 `build/aiwatch.elf` 和 `build/aiwatch.bin`（738880 字节）。
-自动执行环境中 Ninja 仍可能因进程管道限制挂起；可在普通 PowerShell 中执行增量构建。
+封装脚本使用 `--no-hints` 输出构建日志。自动执行环境中若出现进程管道权限错误，应在具有相应权限的 PowerShell 中构建。
 
 安装来源：[乐鑫 Windows 安装指南](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32s3/get-started/windows-setup.html)、
 [ESP-IDF v6.1.1 官方发布](https://github.com/espressif/esp-idf/releases/tag/v6.1.1)。
@@ -89,17 +91,37 @@ LVGL 由 `main/idf_component.yml` 声明为托管组件，第一次构建时 ESP
 
 ## QEMU 说明
 
-已安装乐鑫 QEMU `esp_develop_9.2.2_20260417`，机器名为 `esp32s3`。加载当前已构建固件：
+首次构建独立的 QEMU 固件（UART0、DIO Flash、虚拟 RGB 屏幕、Open Ethernet 和远程输入）：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-qemu.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-qemu.ps1
 ```
 
-脚本将 bootloader、分区表和应用合并为 8 MB 的 `build/qemu_flash.bin` 后启动真实 QEMU；按 Ctrl+C 停止。它不重新编译固件，不回退到 Python 预览。`scripts/start.ps1 -NativeQemu` 也进入此路径。
+已有配置时可以增量构建，不必重新设置目标：
 
-**当前验证状态：能加载镜像，但应用尚未运行成功。** GDB 已定位到 bootloader 打印启动日志时的 USB CDC 异常：USB 设备指针为空，异常输出重复进入 USB 输出函数，最终停留于 ROM 地址 `0x40000288`。保留 UART 输出的独立调试实验已越过此位置。正式修复需要以 UART0 控制台配置重编 bootloader 和应用；ST7789 屏幕驱动及 Wi-Fi 路径还需针对仿真适配和验证。详见 [启动阻塞原因](qemu/README.md)。
+```powershell
+. .\scripts\activate-esp-idf.ps1
+idf.py -B build-qemu "-DSDKCONFIG=$PWD/build-qemu/sdkconfig" build
+```
 
-QEMU 的图形输出需要虚拟 framebuffer 驱动，不能通过给当前 ST7789 固件加 `--graphics` 自动得到手表界面。见 [乐鑫 QEMU 文档](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32s3/api-guides/tools/qemu.html) 和 [本工程验证记录](qemu/README.md)。
+在另一个终端启动上文的后端，再打开真实 QEMU 窗口：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-qemu.ps1 -BuildDir build-qemu -Graphics
+```
+
+无窗口运行并抓取 framebuffer：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-qemu.ps1 -BuildDir build-qemu -Headless -Seconds 15 -LogPath artifacts/native-qemu.log -Screenshot artifacts/qemu-real.ppm -ShotAt 8
+python qemu/ppm_to_png.py artifacts/qemu-real.ppm artifacts/qemu-real.png
+```
+
+`run-qemu.ps1` 不重新编译固件，需要显式指定 `-BuildDir build-qemu`。脚本合并 bootloader、分区表和应用为 8 MB Flash 镜像后运行真实 QEMU。`-Seconds` 到时返回 124，按 Ctrl+C 停止返回 130。
+
+确认日志出现 `AIWatch firmware started`、`Returned from app_main()` 和 `Ethernet ready`，再检查 240×240 framebuffer 截图。浏览器访问 `http://127.0.0.1:8080/panel` 可投递虚拟按键。详见 [QEMU 使用与历史启动问题](qemu/README.md)、[C++ 固件结构](docs/cpp-architecture.md) 和 [QEMU 显示性能与对比方法](docs/qemu-display-performance.md)。
+
+真机 `build/` 默认使用 USB CDC、ST7789 和 Wi-Fi，不能代替专用 QEMU 构建。历史 USB CDC bootloader 阻塞已通过 QEMU 配置中的 UART0 控制台解决。
 
 ## 验证结果
 

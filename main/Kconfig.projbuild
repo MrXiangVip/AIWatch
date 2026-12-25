@@ -184,6 +184,22 @@ config AIWATCH_DISPLAY_QEMU_RGB
     bool "QEMU virtual RGB framebuffer"
 endchoice
 
+config AIWATCH_QEMU_FULL_FRAME
+    bool "Submit a complete frame to QEMU"
+    depends on AIWATCH_DISPLAY_QEMU_RGB
+    default y
+    help
+        Use one full-screen RGB565 drawing buffer and submit once per redraw.
+        Disable to compare with the original pair of 40-line buffers.
+
+config AIWATCH_QEMU_PERF_ENABLE
+    bool "Collect QEMU rendering performance statistics"
+    depends on AIWATCH_DISPLAY_QEMU_RGB
+    default y
+    help
+        Collect timings in memory and print cumulative statistics every five
+        seconds. No per-frame logging. Disable for normal use if not needed.
+
 config AIWATCH_DISPLAY_HEIGHT
     int "Display height"
     range 1 480
@@ -196,7 +212,7 @@ config AIWATCH_SCREEN_TIMEOUT_MS
     help
         Dim the backlight after this long without user input. Set to 0 to
         disable auto-dim. Network refreshes do not count as user activity;
-        buttons and touch must call lvgl_port_notify_user_activity().
+        buttons and touch must notify Display of user activity.
 
 config AIWATCH_BL_DIM_PERCENT
     int "Dimmed backlight brightness percent"

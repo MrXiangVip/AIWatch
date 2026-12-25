@@ -10,14 +10,26 @@ endif()
 
 idf_component_register(
     SRCS
-        "main.c"
-        "watch_ui.c"
-        "lvgl_port.c"
-        "input_manager.c"
-        "navigator.c"
-        "input_remote.c"
-        "touch_input.c"
-        "button_input.c"
+        "main.cpp"
+        "application.cpp"
+        "apps/heart/heart_app.cpp"
+        "apps/steps/steps_app.cpp"
+        "apps/weather/weather_app.cpp"
+        "apps/settings/settings_app.cpp"
+        "framework/app/app_registry.cpp"
+        "framework/app/app_host.cpp"
+        "framework/services/watch_state_service.cpp"
+        "framework/ui/widgets.cpp"
+        "framework/ui/toast.cpp"
+        "system_ui/system_ui.cpp"
+        "framework/navigation/navigator.cpp"
+        "platform/display.cpp"
+        "platform/touch_input.cpp"
+        "platform/button_input.cpp"
+        "framework/input/input_queue.cpp"
+        "network/remote_input.cpp"
+        "network/network_manager.cpp"
+        "network/watch_client.cpp"
     INCLUDE_DIRS "."
     REQUIRES
         esp_http_client
@@ -35,3 +47,15 @@ idf_component_register(
         esp_driver_ledc
         ${aiwatch_platform_requires}
 )
+
+# Keep the firmware portable across supported ESP-IDF toolchains.
+set_target_properties(${COMPONENT_LIB} PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED YES
+    CXX_EXTENSIONS NO
+)
+
+# IDF also injects a language flag through directory options. Source options
+# come last, so SDK defaults cannot silently override the firmware's C++17.
+get_target_property(aiwatch_sources ${COMPONENT_LIB} SOURCES)
+set_property(SOURCE ${aiwatch_sources} APPEND PROPERTY COMPILE_OPTIONS "-std=c++17")

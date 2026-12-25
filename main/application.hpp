@@ -1,0 +1,52 @@
+#pragma once
+#include <array>
+#include "apps/heart/heart_app.hpp"
+#include "apps/steps/steps_app.hpp"
+#include "apps/weather/weather_app.hpp"
+#include "apps/settings/settings_app.hpp"
+#include "framework/app/app_host.hpp"
+#include "framework/navigation/navigator.hpp"
+#include "network/remote_input.hpp"
+#include "network/network_manager.hpp"
+#include "network/watch_client.hpp"
+#include "platform/button_input.hpp"
+#include "platform/display.hpp"
+#include "platform/touch_input.hpp"
+#include "system_ui/system_ui.hpp"
+
+namespace aiwatch {
+// Composition root. Members outlive every task/callback; runtime shutdown is unsupported.
+// Constructors connect dependencies only. start() initializes hardware and UI resources.
+class Application final {
+public:
+    Application() = default;
+    Application(const Application&) = delete;
+    Application& operator=(const Application&) = delete;
+    void start();
+private:
+    static void refreshTaskEntry(void* arg);
+    void refreshLoop();
+    InputQueue input_;
+    Display display_;
+    WatchStateService state_;
+    HeartApp heart_;
+    StepsApp steps_;
+    WeatherApp weather_;
+    SettingsApp settings_;
+    const std::array<AppDescriptor, 4> entries_{{
+        {AppId::Heart, "HEART", heart_},
+        {AppId::Steps, "STEPS", steps_},
+        {AppId::Weather, "WEATHER", weather_},
+        {AppId::Settings, "SETTINGS", settings_},
+    }};
+    AppRegistry registry_{entries_.data(), entries_.size()};
+    AppHost apps_{registry_, state_};
+    SystemUi ui_{input_, registry_, state_};
+    Navigator navigator_{input_, display_, ui_, apps_};
+    TouchInput touch_{display_};
+    ButtonInput buttons_{input_};
+    NetworkManager network_;
+    WatchClient client_;
+    RemoteInput remote_{input_};
+};
+} // namespace aiwatch
