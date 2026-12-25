@@ -3,6 +3,7 @@ param(
     [string]$BuildDir = 'build',
     [switch]$Graphics,
     [switch]$Headless,
+    [switch]$PreserveMqchat,
     [double]$Seconds = 0,
     [string]$LogPath = '',
     [string]$Screenshot = '',
@@ -15,6 +16,7 @@ $aiwatchRoot = Split-Path -Parent $PSScriptRoot
 $qemuArgs = @('--build-dir', $BuildDir, '--seconds', $Seconds.ToString([Globalization.CultureInfo]::InvariantCulture))
 if ($Graphics) { $qemuArgs += '--graphics' }
 if ($Headless) { $qemuArgs += '--headless' }
+if ($PreserveMqchat) { $qemuArgs += '--preserve-mqchat' }
 if ($LogPath) { $qemuArgs += @('--log', $LogPath) }
 if ($Screenshot) {
     $qemuArgs += @(

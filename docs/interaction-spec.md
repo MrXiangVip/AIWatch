@@ -96,7 +96,13 @@ QEMU 开发模式通过默认本地后端的 `http://127.0.0.1:8080/panel` 投�
 | Voice 松开 | `{"action":"voice","phase":"release"}`             |
 | 打开 Heart | `{"action":"app_open","phase":"short","app_id":1}` |
 
-打开应用也可使用名称字段，例如 `{"action":"app_open","phase":"short","app":"heart"}`；其余名称为 `steps`、`weather`、`settings`。开发接口允许直接打开应用，用于测试应用切换；日常页面入口仍是应用列表。打开应用只处理 `short` 阶段。
+打开应用也可使用名称字段，例如 `{"action":"app_open","phase":"short","app":"heart"}`；其余名称为 `steps`、`weather`、`settings`、`mqchat`（启用时，ID 5）。开发接口允许直接打开应用，用于测试应用切换；日常页面入口仍是应用列表。打开应用只处理 `short` 阶段。
+
+MQChat 子页面中 Back 短按逐级返回，首页交给系统返回应用列表；Back 长按交给系统回表盘。
+“写消息”页的取消/Back 短按返回聊天，保留对应好友的草稿；Home/Voice 临时离开同样保留。
+网页仅同步草稿，不自动发送；用户核对收件人与内容后发送。后台确认待发消息写入成功才清空提交的原草稿，失败时保留。
+Home 返回应用列表，Voice 退出后可恢复原子页面，好友码草稿保留。后台消息不自动跳页或唤醒。
+开发面板的 MQChat `app_command` 仅在前台亮屏时生效；详情见 [MQChat](mqchat.md)。
 
 当前 QEMU 远程输入成功轮询之间等待 250ms，HTTP 和调度还会增加延迟；不能把虚拟按键响应时间全部视为 LVGL 绘制耗时。输入出队后，导航等待显示锁，不因原有 100ms 锁等待上限而丢弃动作；输入队列容量仍有限，不能据此承诺任意密集输入都不丢失。显示优化及测量结果见 [QEMU 显示性能说明](qemu-display-performance.md)。
 

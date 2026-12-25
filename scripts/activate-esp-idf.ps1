@@ -18,12 +18,19 @@ if (-not (Test-Path -LiteralPath $aiwatchPython) -or
     throw 'The project-local ESP-IDF installation is missing.'
 }
 
-$env:Path = (Join-Path $env:IDF_PYTHON_ENV_PATH 'Scripts') + ';' + $env:Path
+# Deduplicate before assigning PATH so an inherited, nearly full value does not
+# overflow when the Python directory is prepended. Keep the first occurrence
+# and the order of all distinct entries; only this process is affected.
+$aiwatchPathEntries = @((Join-Path $env:IDF_PYTHON_ENV_PATH 'Scripts')) + @($env:Path -split ';')
+$env:Path = ($aiwatchPathEntries | Where-Object { $_ } | Select-Object -Unique) -join ';'
 . (Join-Path $env:IDF_PATH 'export.ps1')
 
 if ($LASTEXITCODE -ne 0) {
     throw 'ESP-IDF activation failed. See the diagnostic output above.'
 }
+
+# The SDK export prepends its own tools on every activation.
+$env:Path = (($env:Path -split ';' | Where-Object { $_ } | Select-Object -Unique) -join ';')
 
 # Invoke the selected venv explicitly, independent of Windows .py associations.
 # --no-hints uses normal subprocess output, avoiding async named pipes.

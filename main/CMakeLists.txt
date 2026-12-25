@@ -43,6 +43,8 @@ idf_component_register(
         esp_eth
         nvs_flash
         esp_timer
+        mbedtls
+        mqtt
         esp_lcd
         esp_lcd_qemu_rgb
         esp_lcd_touch
@@ -51,6 +53,21 @@ idf_component_register(
         esp_driver_ledc
         ${aiwatch_platform_requires}
 )
+
+if(CONFIG_AIWATCH_MQCHAT_ENABLE)
+    target_sources(${COMPONENT_LIB} PRIVATE
+        "apps/mqchat/mqchat_app.cpp"
+        "apps/mqchat/fonts/mqchat_font.cpp"
+        "network/mqchat/protocol.cpp"
+        "network/mqchat/transport.cpp"
+        "network/mqchat/session.cpp"
+        "storage/mqchat/store.cpp")
+endif()
+
+if(CONFIG_AIWATCH_MQCHAT_PROBE)
+    target_sources(${COMPONENT_LIB} PRIVATE "network/mqchat/probe.cpp")
+    target_include_directories(${COMPONENT_LIB} PRIVATE "${PROJECT_DIR}/.tmp/mqchat")
+endif()
 
 # Keep the firmware portable across supported ESP-IDF toolchains.
 set_target_properties(${COMPONENT_LIB} PROPERTIES

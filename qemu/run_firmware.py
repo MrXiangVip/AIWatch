@@ -30,6 +30,8 @@ def main() -> int:
                         help="After --shot-at seconds, ask QEMU monitor to dump the screen to this PNG/PPM file")
     parser.add_argument("--shot-at", type=float, default=8.0, help="Screenshot delay in seconds (default: 8)")
     parser.add_argument("--monitor-port", type=int, default=55555, help="TCP port for the QEMU monitor")
+    parser.add_argument("--preserve-mqchat", action="store_true",
+                        help="Preserve MQChat NVS from the previous image when its partition layout matches")
     args = parser.parse_args()
     if not math.isfinite(args.seconds) or args.seconds < 0:
         parser.error("--seconds must be finite and nonnegative")
@@ -59,12 +61,52 @@ def main() -> int:
 
     target = QEMU_TARGETS["esp32s3"]
     image = build / "qemu_flash.bin"
+    saved_mqchat = []
+    if args.preserve_mqchat and image.exists():
+        # Parse both tables with the SDK's own parser. Refuse to copy identity
+        # data into a moved/resized partition or over an application segment.
+        sys.path.insert(0, str(Path(idf_path) / "components/partition_table"))
+        from gen_esp32part import PartitionTable
+        table_info = metadata['partition-table']
+        table_bytes = (build / table_info['file']).read_bytes()
+        table_offset = int(table_info['offset'], 0)
+        new_table = PartitionTable.from_binary(table_bytes)
+        with image.open('rb') as old_image:
+            old_image.seek(table_offset)
+            old_table = PartitionTable.from_binary(old_image.read(len(table_bytes)))
+            for name in ('mqchat', 'mqhistory'):
+                old_partition = next((p for p in old_table if p.name == name), None)
+                new_partition = next((p for p in new_table if p.name == name), None)
+                if name == 'mqhistory' and old_partition is None:
+                    # First upgrade adds history, preserving the original identity.
+                    if not new_partition or any(
+                        p.offset < new_partition.offset + new_partition.size and
+                        new_partition.offset < p.offset + p.size for p in old_table
+                    ):
+                        parser.error('New MQChat history overlaps an old partition; back up data before upgrading')
+                    continue
+                if not old_partition or not new_partition or any(
+                    getattr(old_partition, field) != getattr(new_partition, field)
+                    for field in ('offset', 'size', 'type', 'subtype')
+                ):
+                    parser.error(f'{name} partition layout differs; back up data before changing the layout')
+                old_image.seek(new_partition.offset)
+                saved = old_image.read(new_partition.size)
+                if len(saved) != new_partition.size:
+                    parser.error(f'Previous flash image is truncated in {name}; refusing to discard data')
+                saved_mqchat.append((new_partition.offset, saved))
     subprocess.run(
         [sys.executable, "-m", "esptool", "--chip", "esp32s3", "merge-bin",
          "--output", str(image), "--pad-to-size", metadata["flash_settings"]["flash_size"],
          "@flash_args"],
         cwd=build, check=True,
     )
+    if saved_mqchat:
+        with image.open('r+b') as merged:
+            for offset, saved in saved_mqchat:
+                merged.seek(offset)
+                merged.write(saved)
+        print('[QEMU] Preserved MQChat identity and available history from the previous flash image.', flush=True)
     efuse = build / "qemu_efuse.bin"
     if not efuse.exists():
         efuse.write_bytes(target.default_efuse)

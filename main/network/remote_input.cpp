@@ -22,6 +22,7 @@ InputAction RemoteInput::parseAction(const char *action)
     if (strcmp(action, "voice") == 0) {
         return InputAction::Voice;
     }
+    if (strcmp(action, "app_command") == 0) return InputAction::AppCommand;
     if (strcmp(action, "app_open") == 0 || strcmp(action, "app") == 0 ||
         strcmp(action, "open_app") == 0) {
         return InputAction::AppOpen;
@@ -77,6 +78,7 @@ AppId RemoteInput::parseApp(cJSON *event)
     if (strcmp(name, "settings") == 0) {
         return AppId::Settings;
     }
+    if (strcmp(name, "mqchat") == 0) return AppId::MqChat;
     return AppId::None;
 }
 
@@ -123,7 +125,13 @@ int64_t RemoteInput::processResponse(const char *body, int64_t current_after_id)
                 cJSON_IsString(phase_json) ? phase_json->valuestring : nullptr, action);
             AppId app_id = parseApp(item);
 
-            if (!input_.post(action, phase, app_id)) {
+            InputEvent input{action, phase, app_id};
+            if (action == InputAction::AppCommand) {
+                const auto* command = cJSON_GetObjectItemCaseSensitive(item, "command");
+                if (!cJSON_IsString(command) || std::strlen(command->valuestring) >= sizeof(input.text)) continue;
+                std::strcpy(input.text, command->valuestring);
+            }
+            if (!input_.post(input)) {
                 ESP_LOGW(TAG, "input queue full; dropping action=%s",
                          action_json->valuestring);
             }

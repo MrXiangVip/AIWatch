@@ -16,6 +16,10 @@
 #include "platform/display.hpp"
 #include "platform/touch_input.hpp"
 #include "system_ui/system_ui.hpp"
+#if CONFIG_AIWATCH_MQCHAT_ENABLE
+#include "network/mqchat/session.hpp"
+#include "apps/mqchat/mqchat_app.hpp"
+#endif
 
 namespace aiwatch {
 // Composition root. Members outlive every task/callback; runtime shutdown is unsupported.
@@ -36,15 +40,29 @@ private:
     WatchStateService state_;
     LocationService location_;
     WeatherService weather_state_;
+    NetworkManager network_;
+#if CONFIG_AIWATCH_MQCHAT_ENABLE
+    mqchat::Session mqchat_{network_};
+    MqChatApp mqchat_app_{mqchat_};
+#endif
     HeartApp heart_;
     StepsApp steps_;
     WeatherApp weather_{weather_state_};
     SettingsApp settings_;
-    const std::array<AppDescriptor, 4> entries_{{
+    const std::array<AppDescriptor,
+#if CONFIG_AIWATCH_MQCHAT_ENABLE
+        5
+#else
+        4
+#endif
+        > entries_{{
         {AppId::Heart, "HEART", heart_},
         {AppId::Steps, "STEPS", steps_},
         {AppId::Weather, "WEATHER", weather_},
         {AppId::Settings, "SETTINGS", settings_},
+#if CONFIG_AIWATCH_MQCHAT_ENABLE
+        {AppId::MqChat, "MQCHAT", mqchat_app_},
+#endif
     }};
     AppRegistry registry_{entries_.data(), entries_.size()};
     AppHost apps_{registry_, state_};
@@ -52,7 +70,6 @@ private:
     Navigator navigator_{input_, display_, ui_, apps_};
     TouchInput touch_{display_};
     ButtonInput buttons_{input_};
-    NetworkManager network_;
     WatchClient client_;
     LocationClient location_client_;
     WeatherClient weather_client_;

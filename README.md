@@ -2,9 +2,11 @@
 
 AIWatch 是一个面向 ESP32-S3 的智能手表参考固件工程，包含 LVGL 手表界面、模拟后端、Python 界面预览和真实 QEMU 启动脚本。默认屏幕为 240 x 240，使用 ST7789 SPI 屏幕，后端通过 HTTP 提供手表状态和 AI 简报。固件使用 C++17；QEMU 路径采用独立配置和虚拟 RGB framebuffer。Python 预览不执行固件或 LVGL。
 
+MQChat 已接入独立身份、MQTT TLS、好友和加密私聊，并提供消息、联系人、个人信息、快捷回复和有界历史页面。默认关闭，使用时需明确配置 Broker。配置和本机 Java/QEMU 互通验证见 [MQChat 使用说明](docs/mqchat.md)。
+
 ## 目录
 
-* `main/apps/`：心率、步数、天气、设置应用，各自管理页面和交互。
+* `main/apps/`：心率、步数、天气、设置和可选 MQChat 应用，各自管理页面和交互。
 * `main/framework/`：应用生命周期、注册表、导航、统一输入、共享状态及公共 UI。
 * `main/system_ui/`：表盘、应用列表和语音页面。
 * `main/platform/`、`main/network/`：硬件适配与网络通信，由 `Application` 连接依赖。
@@ -82,7 +84,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\idf.ps1 build
 安装来源：[乐鑫 Windows 安装指南](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32s3/get-started/windows-setup.html)、
 [ESP-IDF v6.1.1 官方发布](https://github.com/espressif/esp-idf/releases/tag/v6.1.1)。
 
-安装 ESP-IDF 5.1 或更新版本后，在 ESP-IDF 环境中执行：
+在项目使用的 ESP-IDF v6.1.1 环境中执行：
 
 ```bash
 idf.py set-target esp32s3

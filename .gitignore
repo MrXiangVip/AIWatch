@@ -3,6 +3,8 @@ __pycache__/
 .venv/
 build/
 build-qemu/
+build-mqchat/
+build-mqchat-app/
 build-qemu/
 managed_components/
 sdkconfig

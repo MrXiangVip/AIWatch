@@ -12,6 +12,7 @@ public:
     InputQueue& operator=(const InputQueue&) = delete;
     bool init();
     bool post(InputAction action, InputPhase phase, AppId app_id);
+    bool post(const InputEvent& event);
     bool postFromIsr(InputAction action, InputPhase phase, AppId app_id,
                      BaseType_t* higher_priority_woken);
     bool receive(InputEvent* event, TickType_t timeout);

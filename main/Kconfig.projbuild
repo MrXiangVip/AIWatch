@@ -1,5 +1,32 @@
 menu "AIWatch configuration"
 
+config AIWATCH_MQCHAT_ENABLE
+    bool "Enable MQChat application and communication core"
+    select LV_FONT_SIMSUN_16_CJK
+    select MBEDTLS_HAVE_TIME
+    select MBEDTLS_HAVE_TIME_DATE
+    default n
+    help
+        Start an independent persistent MQChat identity and background MQTT TLS
+        session and a bounded-history watch application with quick replies.
+
+config AIWATCH_MQCHAT_BROKER_URI
+    string "MQChat MQTT TLS broker URI"
+    depends on AIWATCH_MQCHAT_ENABLE
+    default ""
+    help
+        Explicit mqtts:// URI. Empty means no broker has been configured.
+        Uses the system CA bundle and verifies the broker hostname.
+
+config AIWATCH_MQCHAT_PROBE
+    bool "Run local MQChat interoperability probe (test builds only)"
+    depends on AIWATCH_MQCHAT_ENABLE && AIWATCH_DISPLAY_QEMU_RGB
+    default n
+    help
+        Requires generated .tmp/mqchat/mqchat_probe_vectors.hpp. Uses a local
+        test CA and test identity vectors, sets the test clock, and sends test
+        messages to the local Java peer. Never enable in distributed firmware.
+
 config AIWATCH_BACKEND_URL
     string "Backend URL"
     default "http://10.0.2.2:8080/api/v1/watch/state"

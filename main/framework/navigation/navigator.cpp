@@ -230,7 +230,13 @@ void Navigator::taskEntry(void *arg)
 
 bool Navigator::start()
 {
-    BaseType_t result = xTaskCreate(taskEntry, "aiwatch_nav", 4096, this, 4, nullptr);
+    BaseType_t result = xTaskCreate(taskEntry, "aiwatch_nav",
+#if CONFIG_AIWATCH_MQCHAT_ENABLE
+        6144,
+#else
+        4096,
+#endif
+        this, 4, nullptr);
     if (result != pdPASS) {
         ESP_LOGE(TAG, "failed to create navigator task");
         return false;

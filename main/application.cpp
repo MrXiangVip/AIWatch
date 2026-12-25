@@ -5,6 +5,9 @@
 #include "nvs_flash.h"
 #include "freertos/task.h"
 #include <cstring>
+#if CONFIG_AIWATCH_MQCHAT_PROBE
+namespace aiwatch::mqchat { void startProbe(Session& session, InputQueue& input); }
+#endif
 namespace aiwatch {
 void Application::start()
 {
@@ -27,6 +30,11 @@ void Application::start()
     touch_.init();
     buttons_.init();
     network_.init();
+#if CONFIG_AIWATCH_MQCHAT_PROBE
+    mqchat::startProbe(mqchat_, input_);
+#elif CONFIG_AIWATCH_MQCHAT_ENABLE
+    ESP_ERROR_CHECK(mqchat_.start() ? ESP_OK : ESP_ERR_NO_MEM);
+#endif
     ESP_ERROR_CHECK(remote_.start() ? ESP_OK : ESP_ERR_NO_MEM);
     const auto result = xTaskCreate(refreshTaskEntry, "watch_refresh", 6144, this, 3, nullptr);
     ESP_ERROR_CHECK(result == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);

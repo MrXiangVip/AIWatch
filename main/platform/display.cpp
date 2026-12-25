@@ -295,7 +295,13 @@ void Display::init()
     esp_timer_handle_t tick_timer = nullptr;
     ESP_ERROR_CHECK(esp_timer_create(&tick_args, &tick_timer));
     ESP_ERROR_CHECK(esp_timer_start_periodic(tick_timer, 1000));
-    BaseType_t task_result = xTaskCreatePinnedToCore(taskEntry, "lvgl", 4096, this, 4, nullptr, 1);
+    BaseType_t task_result = xTaskCreatePinnedToCore(taskEntry, "lvgl",
+#if CONFIG_AIWATCH_MQCHAT_ENABLE
+        6144,
+#else
+        4096,
+#endif
+        this, 4, nullptr, 1);
     configASSERT(task_result == pdPASS);
 #if CONFIG_AIWATCH_QEMU_PERF_ENABLE
     ESP_ERROR_CHECK(xTaskCreate(performanceTaskEntry, "qemu_perf", 3072, this, 1, nullptr)

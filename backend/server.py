@@ -32,15 +32,16 @@ INPUT_EVENTS: list[dict[str, Any]] = []
 INPUT_LOCK = threading.Lock()
 INPUT_NEXT_ID = 1
 INPUT_MAX_EVENTS = 500
-INPUT_ACTIONS = {"back", "home", "voice", "app_open"}
+INPUT_ACTIONS = {"back", "home", "voice", "app_open", "app_command"}
 INPUT_PHASES = {"press", "release", "short", "long"}
-INPUT_APPS = {"none", "heart", "steps", "weather", "settings"}
+INPUT_APPS = {"none", "heart", "steps", "weather", "settings", "mqchat"}
 INPUT_APP_IDS = {
     "none": 0,
     "heart": 1,
     "steps": 2,
     "weather": 3,
     "settings": 4,
+    "mqchat": 5,
 }
 
 SIMULATOR_HTML = r"""<!doctype html>
@@ -64,6 +65,7 @@ SIMULATOR_HTML = r"""<!doctype html>
     .apps button { padding: 14px 10px; font-size: 14px; background: #24303c; border: 1px solid #344252; }
     .status { margin-top: 18px; min-height: 42px; padding: 12px; border-radius: 12px; background: #0d1116; color: #9fe8b4; font: 12px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
     .hint { margin-top: 12px; font-size: 12px; color: #7f8d9b; }
+    textarea { box-sizing: border-box; width: 100%; min-height: 100px; padding: 10px; font: inherit; }
     kbd { padding: 1px 6px; border: 1px solid #3a4654; border-bottom-width: 2px; border-radius: 6px; background: #222b35; }
   </style>
 </head>
@@ -81,7 +83,33 @@ SIMULATOR_HTML = r"""<!doctype html>
       <button data-app="steps">打开步数</button>
       <button data-app="weather">打开天气</button>
       <button data-app="settings">打开设置</button>
+      <button data-app="mqchat">打开 MQChat</button>
     </section>
+    <p class="hint">MQChat：先唤醒并打开应用，再操作下列控件。好友编号对应当前列表顺序。</p>
+    <p class="hint">处理好友申请：先点“联系人”，再点对应的“好友 1～4”查看申请人详情，最后点“接受申请”或“拒绝申请”。请先确认申请人再操作。</p>
+    <section class="apps">
+      <button data-mq="messages">消息</button><button data-mq="contacts">联系人</button>
+      <button data-mq="me">我的好友码</button><button data-mq="add">添加好友</button>
+      <button data-mq="peer0">好友 1</button><button data-mq="peer1">好友 2</button>
+      <button data-mq="peer2">好友 3</button><button data-mq="peer3">好友 4</button>
+      <button data-mq="accept">接受申请</button><button data-mq="decline">拒绝申请</button>
+      <button data-mq="chat">查看聊天</button><button data-mq="back">上一级</button>
+      <button data-mq="older">更早消息</button><button data-mq="newer">更新消息</button>
+      <button data-mq="prev">上段文字</button><button data-mq="next">下段文字</button>
+      <button data-mq="scroll_up">正文向上滚动</button><button data-mq="scroll_down">正文向下滚动</button>
+      <button data-mq="replies">快捷回复</button><button data-mq="reply0">收到</button>
+      <button data-mq="reply1">好的</button><button data-mq="reply2">稍后回复</button>
+      <button data-mq="reply3">我在路上</button>
+    </section>
+    <p class="hint">在“添加好友”页面填写好友码，再发送申请。</p>
+    <input id="friend-code" maxlength="13" placeholder="13 位好友码" aria-label="好友码">
+    <button id="fill-code">填入</button><button data-mq="submit">发送申请</button>
+    <p class="hint">自由文字：选择好友并查看聊天 → 点“写消息” → 输入文字并同步草稿 → 在手表核对后发送。取消或离开会保留草稿。</p>
+    <button data-mq="compose">写消息</button>
+    <textarea id="message-text" aria-label="消息内容" placeholder="输入中文、英文或数字，支持换行；最多 512 字节 UTF-8"></textarea>
+    <p id="message-count" class="hint">0 / 512 字节</p>
+    <button id="fill-message">同步草稿到手表</button>
+    <button data-mq="send_message">发送消息</button><button data-mq="cancel_message">取消写消息</button>
     <div id="status" class="status">等待操作…</div>
     <div class="hint">键盘：<kbd>Backspace</kbd> Back，<kbd>H</kbd> Home，按住 <kbd>V</kbd> Voice。</div>
   </main>
@@ -104,8 +132,10 @@ SIMULATOR_HTML = r"""<!doctype html>
         const data = await resp.json();
         if (!resp.ok || !data.ok) throw new Error(data.error || ('HTTP ' + resp.status));
         show('#' + data.data.id + ' ' + payload.action + ' / ' + payload.phase);
+        return true;
       } catch (err) {
         show('发送失败：' + err.message);
+        return false;
       }
     }
 
@@ -154,8 +184,23 @@ SIMULATOR_HTML = r"""<!doctype html>
     });
 
     const keyMap = {Backspace: 'back', h: 'home', H: 'home', v: 'voice', V: 'voice'};
+    const mq = command => send({action: 'app_command', phase: 'short', app: 'mqchat', command});
+    document.querySelectorAll('[data-mq]').forEach(b => b.addEventListener('click', () => mq(b.dataset.mq)));
+    document.getElementById('fill-code').addEventListener('click', () => mq('code:' + document.getElementById('friend-code').value.trim().toUpperCase()));
+    const messageText = document.getElementById('message-text');
+    const messageCount = document.getElementById('message-count');
+    messageText.addEventListener('input', () => {
+      messageCount.textContent = new TextEncoder().encode(messageText.value).length + ' / 512 字节';
+    });
+    document.getElementById('fill-message').addEventListener('click', async () => {
+      if (new TextEncoder().encode(messageText.value).length > 512) {
+        show('文字超过 512 字节，请缩短后重试；草稿未同步。'); return;
+      }
+      if (await mq('draft:' + messageText.value)) show('草稿已排队同步；请在手表核对内容，再点击发送。');
+    });
     let heldKey = null;
     window.addEventListener('keydown', (ev) => {
+      if (ev.target.matches('input, textarea')) return;
       const action = keyMap[ev.key];
       if (!action || ev.repeat) return;
       ev.preventDefault();
@@ -212,11 +257,26 @@ def normalize_input_event(payload: dict[str, Any]) -> dict[str, Any]:
     if not 0 <= app_id <= 255:
         raise ValueError("app_id must be between 0 and 255")
 
+    command = payload.get("command", "")
+    if action == "app_command":
+        valid = {"messages", "contacts", "me", "add", "back", "submit", "accept", "decline", "chat", "replies",
+                 "peer0", "peer1", "peer2", "peer3", "reply0", "reply1", "reply2", "reply3", "older", "newer", "prev", "next", "scroll_up", "scroll_down",
+                 "compose", "send_message", "cancel_message"}
+        if app_id != 5 or phase != "short" or not isinstance(command, str):
+            raise ValueError("app_command requires mqchat and short phase")
+        if command.startswith("draft:"):
+            text = command[6:]
+            if len(text.encode("utf-8")) > 512 or any(ord(c) < 32 and c not in "\n\r\t" for c in text):
+                raise ValueError("draft must be at most 512 UTF-8 bytes without control characters")
+        elif command not in valid and not (command.startswith("code:") and len(command[5:]) <= 13
+                                          and all(c in "0123456789ABCDEFGHJKMNPQRSTVWXYZ" for c in command[5:])):
+            raise ValueError("invalid MQChat command")
     return {
         "action": action,
         "phase": phase,
         "app_id": app_id,
         "app": next((name for name, value in INPUT_APP_IDS.items() if value == app_id), "none"),
+        **({"command": command} if action == "app_command" else {}),
     }
 
 
@@ -245,7 +305,19 @@ def poll_input_events(after_id: int) -> dict[str, Any]:
         if after_id < 0:
             selected: list[dict[str, Any]] = []
         else:
-            selected = [dict(event) for event in INPUT_EVENTS if event["id"] > after_id]
+            selected = []
+            encoded_size = 0
+            for event in INPUT_EVENTS:
+                if event["id"] <= after_id:
+                    continue
+                size = len(json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+                # Leave room for response metadata in the firmware's 4096-byte buffer.
+                if len(selected) == 8 or encoded_size + size > 3000:
+                    break
+                selected.append(dict(event))
+                encoded_size += size
+            if selected:
+                latest_id = selected[-1]["id"]
 
         return {
             "events": selected,

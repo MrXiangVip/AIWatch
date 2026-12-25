@@ -1,0 +1,4 @@
+# Include after sdkconfig.defaults and the selected display/platform defaults.
+CONFIG_AIWATCH_MQCHAT_ENABLE=y
+CONFIG_AIWATCH_MQCHAT_BROKER_URI=""
+# CONFIG_AIWATCH_MQCHAT_PROBE is not set

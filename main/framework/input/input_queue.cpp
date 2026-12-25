@@ -32,6 +32,11 @@ bool InputQueue::post(InputAction action, InputPhase phase, AppId app_id)
     return xQueueSend(queue_, &event, 0) == pdTRUE;
 }
 
+bool InputQueue::post(const InputEvent& event)
+{
+    return queue_ && xQueueSend(queue_, &event, 0) == pdTRUE;
+}
+
 bool InputQueue::postFromIsr(InputAction action, InputPhase phase,
                                  AppId app_id, BaseType_t *higher_priority_woken)
 {
