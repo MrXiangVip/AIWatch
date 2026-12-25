@@ -6,13 +6,15 @@
 #include "lvgl.h"
 #include "framework/input/input_queue.hpp"
 #include "framework/model/watch_state.hpp"
+#include "framework/services/weather_service.hpp"
 
 namespace aiwatch {
 // UI methods require the display lock (or execution inside an LVGL callback).
 class SystemUi final : public NavigationUi {
 public:
-    SystemUi(InputQueue& input, const AppRegistry& registry, WatchStateService& state)
-        : input_(input), registry_(registry), state_(state) {}
+    SystemUi(InputQueue& input, const AppRegistry& registry, WatchStateService& state,
+             const WeatherService& weather)
+        : input_(input), registry_(registry), state_(state), weather_(weather) {}
     SystemUi(const SystemUi&) = delete;
     SystemUi& operator=(const SystemUi&) = delete;
     bool init();
@@ -33,6 +35,7 @@ private:
     InputQueue& input_;
     const AppRegistry& registry_;
     WatchStateService& state_;
+    const WeatherService& weather_;
     Toast toast_;
     std::unique_ptr<AppButtonContext[]> app_buttons_;
     lv_obj_t *watch_screen_{};

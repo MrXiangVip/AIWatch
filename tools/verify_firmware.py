@@ -6,6 +6,7 @@ sdkconfig.qemu.defaults. Sends test input events; screenshots/logs go to artifac
 Run without another QEMU instance consuming that backend's input events.
 """
 from pathlib import Path
+import argparse
 import json
 import os
 import socket
@@ -21,6 +22,15 @@ from ppm_to_png import read_ppm, write_png
 OUT = ROOT / 'artifacts'
 OUT.mkdir(exist_ok=True)
 BASE = 'http://127.0.0.1:8080'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--expect-city', help='Also require a successful firmware city lookup before opening Weather')
+parser.add_argument('--expect-weather', action='store_true',
+                    help='Require real weather in the firmware and backend before opening Weather')
+parser.add_argument('--expect-weather-extras', action='store_true',
+                    help='Also require valid humidity, feels-like temperature and wind speed')
+args = parser.parse_args()
+if args.expect_weather_extras:
+    args.expect_weather = True
 
 def request(path, data=None):
     body = None if data is None else json.dumps(data).encode()
@@ -121,6 +131,26 @@ try:
     # Each catalog entry has its own page. Direct app switching must balance exits.
     details = []
     for app_id, app in enumerate(('heart', 'steps', 'weather', 'settings'), start=1):
+        if app == 'weather' and args.expect_city:
+            wait_for(lambda: f'aiwatch.location: status=1 city={args.expect_city}\n'
+                     in log.read_text(errors='replace'), seconds=45)
+        if app == 'weather' and args.expect_weather:
+            wait_for(lambda: 'aiwatch.weather: status=2 city=' in log.read_text(errors='replace'), seconds=80)
+            actual = request('/api/v1/weather/current')['data']
+            assert actual['status'] == 'ready' and actual['has_data'], actual
+            assert isinstance(actual['temperature_c'], (int, float)) and actual['city']
+            if args.expect_city:
+                assert actual['city'] == args.expect_city, actual
+            if args.expect_weather_extras:
+                for flag, field, lower, upper in (
+                        ('has_humidity', 'humidity_pct', 0, 100),
+                        ('has_feels_like', 'feels_like_c', -150, 100),
+                        ('has_wind', 'wind_speed_ms', 0, 150)):
+                    assert actual.get(flag) is True and type(actual.get(field)) in (int, float), actual
+                    assert lower <= actual[field] <= upper, actual
+                wait_for(lambda: any('aiwatch.weather: status=2 ' in line and 'extras=111 ' in line
+                                     for line in log.read_text(errors='replace').splitlines()), seconds=10)
+            print('WEATHER_QEMU_DATA=' + json.dumps(actual, ensure_ascii=True), flush=True)
         send('app_open', app_id=app_id)
         detail = shot(app)
         assert detail != apps and detail not in details, f'{app}: page not independent'
@@ -250,6 +280,10 @@ try:
     print('FRAMEWORK_QEMU_VERIFY_OK startup=ok framebuffer=ok apps=4 lifecycle=ok '
           'unknown_id=ok navigation=ok voice=ok long_back=ok voice_home=ok '
           'dim_wake=ok sleep_filter=ok inactivity=ok', flush=True)
+    if args.expect_weather:
+        print('WEATHER_QEMU_VERIFY_OK real_provider=ok firmware=ok weather_page=ok', flush=True)
+    if args.expect_weather_extras:
+        print('WEATHER_EXTRAS_QEMU_VERIFY_OK humidity=ok feels_like=ok wind=ok', flush=True)
 finally:
     if qemu and qemu.poll() is None:
         try:

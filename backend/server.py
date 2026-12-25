@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Small deterministic HTTP backend used by the AIWatch firmware and simulator.
+"""Small HTTP backend used by the AIWatch firmware and simulator.
 
 The service intentionally uses only Python's standard library so a fresh clone
-can be exercised without installing a web framework. State changes slowly over
-time, which makes repeated LVGL refreshes look like a real watch session while
-remaining predictable in tests.
+can be exercised without installing a web framework. Health metrics remain
+demo data; IP city and weather endpoints use bounded asynchronous live providers.
 """
 
 from __future__ import annotations
@@ -21,6 +20,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional
 from urllib.parse import parse_qs, urlparse
+from location import LocationService
+from weather import WeatherService
 
 
 START_MONOTONIC = time.monotonic()
@@ -262,8 +263,8 @@ def watch_state(fixture: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     values: dict[str, Any] = {
         "time": now.strftime("%H:%M"),
         "date": now.strftime("%a, %d %b"),
-        "weather": "Clear",
-        "temperature_c": 23 + ((elapsed // 300) % 3),
+        "weather": "Unavailable",
+        "temperature_c": -128,
         "steps": 6342 + phase * 3,
         "heart_rate": 72 + (phase % 5),
         "battery": max(20, 87 - elapsed // 360),
@@ -276,8 +277,10 @@ def watch_state(fixture: Optional[dict[str, Any]] = None) -> dict[str, Any]:
 
 
 class BackendState:
-    def __init__(self, fixture: Optional[dict[str, Any]] = None) -> None:
+    def __init__(self, fixture: Optional[dict[str, Any]] = None, *, location=None, weather=None) -> None:
         self.fixture = fixture or {}
+        self.location = location or LocationService()
+        self.weather = weather or WeatherService(self.location)
 
     def state(self) -> dict[str, Any]:
         return watch_state(self.fixture)
@@ -327,6 +330,16 @@ class RequestHandler(BaseHTTPRequestHandler):
         parsed_url = urlparse(self.path)
         path = parsed_url.path.rstrip("/") or "/"
         query = parse_qs(parsed_url.query)
+
+        if path == "/api/v1/weather/current":
+            self._send_json({"ok": True, "data": self.backend.weather.get(self.client_address[0])})
+            return
+
+        if path == "/api/v1/location/city":
+            # Only the socket peer is trusted. Forwarding headers are not
+            # accepted without an explicitly configured trusted proxy scheme.
+            self._send_json({"ok": True, "data": self.backend.location.get(self.client_address[0])})
+            return
 
         if path in {"/", "/sim", "/panel"}:
             self._send_html(SIMULATOR_HTML)
@@ -451,10 +464,12 @@ def load_fixture(path: Optional[str]) -> Optional[dict[str, Any]]:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="AIWatch local mock backend")
+    parser = argparse.ArgumentParser(description="AIWatch development backend")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--fixture", help="JSON state fixture to merge into the generated state")
+    parser.add_argument("--location-dev-egress", action="store_true",
+                        help="For local/QEMU clients, locate this backend's public egress IP")
     parser.add_argument("--once", action="store_true", help="print one state JSON document and exit")
     args = parser.parse_args(argv)
     fixture = load_fixture(args.fixture)
@@ -462,7 +477,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(json.dumps({"ok": True, "data": watch_state(fixture)}, ensure_ascii=False))
         return 0
 
-    server = AIWatchHTTPServer((args.host, args.port), BackendState(fixture))
+    server = AIWatchHTTPServer((args.host, args.port), BackendState(
+        fixture, location=LocationService(dev_egress=args.location_dev_egress)))
     actual_host, actual_port = server.server_address
     print(
         "AIWATCH_BACKEND_READY="

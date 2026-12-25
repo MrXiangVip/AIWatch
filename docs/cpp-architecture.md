@@ -11,7 +11,7 @@ Home/Back/Voice、页面返回、息屏唤醒与应用状态保留的产品规�
 | 模块 | 职责 |
 | --- | --- |
 | `application.*` | 持有模块实例，按顺序初始化，启动状态刷新任务 |
-| `apps/heart/`、`steps/`、`weather/`、`settings/` | 各自实现 `App`，管理独立页面和应用内部交互；当前保留原有演示内容 |
+| `apps/heart/`、`steps/`、`weather/`、`settings/` | 各自实现 `App`，管理独立页面和内部交互；Weather 显示 IP 定位城市的真实天气，其余仍为演示内容 |
 | `framework/app/` | 应用接口、稳定 ID、注册表和生命周期宿主 |
 | `framework/model/` | 手表状态数据，不依赖具体应用或硬件 |
 | `framework/services/` | 共享状态缓存、显示控制接口；后续按实际需求增加业务服务 |
@@ -24,6 +24,10 @@ Home/Back/Voice、页面返回、息屏唤醒与应用状态保留的产品规�
 | `platform/touch_input.*` | 电容触摸驱动及 LVGL 输入回调 |
 | `network/network_manager.*` | Wi-Fi、QEMU 以太网和默认链路选择 |
 | `network/watch_client.*` | 请求和解析手表状态 |
+| `framework/services/location_service.*` | 共享城市快照与失败保留 |
+| `network/location_client.*` | 从项目后端获取 IP 城市定位，后台任务执行请求 |
+| `framework/services/weather_service.*` | 共享天气快照，Weather 和表盘通过依赖注入读取 |
+| `network/weather_client.*` | 从项目后端获取并校验天气、城市与有效性状态 |
 | `network/http_get.hpp` | 有界 HTTP 响应缓冲区和 HTTP/JSON 资源自动释放 |
 | `network/remote_input.*` | 轮询开发后端，转成统一输入事件 |
 
@@ -53,7 +57,9 @@ Home 和 Voice 由系统处理；应用页 Back 先交给应用的 `onInput()`�
 
 这是一份受 UI 锁保护的缓存，不是任意线程可直接访问的无锁服务：`publish()`、`snapshot()` 和所有生命周期回调使用同一把 LVGL 锁，返回的快照引用不能跨解锁保存。后台不得持有控件指针或直接操作页面。生命周期和输入回调中禁止阻塞网络、等待传感器或重复加锁。
 
-后续健康、天气、设置服务放入 `framework/services/`，按应用需要注入；硬件实现保留在 `platform/`，HTTP 和协议适配保留在 `network/`。当前没有新增真实传感器采集、天气 API 或设置持久化功能。
+健康、天气、设置服务放入 `framework/services/`，按应用需要注入；硬件实现保留在 `platform/`，HTTP 和协议适配保留在 `network/`。当前已接入真实天气 API，尚无真实传感器采集或设置持久化。
+
+城市和天气已按此边界接入：`Application` 持有 `LocationService`、`WeatherService`，同一后台任务通过各自 Client 请求后端；I/O 在锁外，快照发布和前台通知在 LVGL 锁内。Weather 与表盘共享天气快照，城市名与天气来自同一份响应；重新进入应用读取最新快照，更新不唤醒息屏页面。定位/天气状态不复用 `WatchSnapshot.connected`，避免将后端连通误认为数据可用。实现、开发模式和限制见 [IP 城市定位](city-location.md) 和 [天气查询](weather-query.md)。
 
 ## 生命周期与并发
 

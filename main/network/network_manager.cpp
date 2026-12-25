@@ -265,11 +265,10 @@ void NetworkManager::init()
     ESP_LOGW(TAG, "No usable network uplink enabled; HTTP refresh will remain offline");
 #endif
 }
-bool NetworkManager::waitUntilReady()
+bool NetworkManager::waitUntilReady(TickType_t timeout)
 {
     const auto mask = readyMask();
     if (!mask) return false;
-    xEventGroupWaitBits(events_, mask, pdFALSE, pdFALSE, portMAX_DELAY);
-    return true;
+    return (xEventGroupWaitBits(events_, mask, pdFALSE, pdFALSE, timeout) & mask) != 0;
 }
 } // namespace aiwatch

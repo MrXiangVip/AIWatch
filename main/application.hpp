@@ -9,6 +9,9 @@
 #include "network/remote_input.hpp"
 #include "network/network_manager.hpp"
 #include "network/watch_client.hpp"
+#include "network/location_client.hpp"
+#include "network/weather_client.hpp"
+#include "framework/services/location_service.hpp"
 #include "platform/button_input.hpp"
 #include "platform/display.hpp"
 #include "platform/touch_input.hpp"
@@ -26,12 +29,16 @@ public:
 private:
     static void refreshTaskEntry(void* arg);
     void refreshLoop();
+    static void locationTaskEntry(void* arg);
+    void locationLoop();
     InputQueue input_;
     Display display_;
     WatchStateService state_;
+    LocationService location_;
+    WeatherService weather_state_;
     HeartApp heart_;
     StepsApp steps_;
-    WeatherApp weather_;
+    WeatherApp weather_{weather_state_};
     SettingsApp settings_;
     const std::array<AppDescriptor, 4> entries_{{
         {AppId::Heart, "HEART", heart_},
@@ -41,12 +48,14 @@ private:
     }};
     AppRegistry registry_{entries_.data(), entries_.size()};
     AppHost apps_{registry_, state_};
-    SystemUi ui_{input_, registry_, state_};
+    SystemUi ui_{input_, registry_, state_, weather_state_};
     Navigator navigator_{input_, display_, ui_, apps_};
     TouchInput touch_{display_};
     ButtonInput buttons_{input_};
     NetworkManager network_;
     WatchClient client_;
+    LocationClient location_client_;
+    WeatherClient weather_client_;
     RemoteInput remote_{input_};
 };
 } // namespace aiwatch

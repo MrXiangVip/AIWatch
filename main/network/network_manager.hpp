@@ -11,7 +11,7 @@ public:
     NetworkManager(const NetworkManager&) = delete;
     NetworkManager& operator=(const NetworkManager&) = delete;
     void init();
-    bool waitUntilReady();
+    bool waitUntilReady(TickType_t timeout = portMAX_DELAY);
 private:
     static void eventHandler(void*, esp_event_base_t, int32_t, void*);
     void handleEvent(esp_event_base_t, int32_t, void*);

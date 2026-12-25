@@ -47,12 +47,16 @@ python backend/server.py --host 127.0.0.1 --port 8080
 ```text
 GET  /api/v1/health
 GET  /api/v1/watch/state
+GET  /api/v1/location/city
+GET  /api/v1/weather/current
 GET  /api/v1/ai/briefing
 GET  /api/v1/telemetry
 POST /api/v1/watch/events
 ```
 
 `POST /api/v1/watch/events` 的请求体可以是 `{"type":"button","value":"next"}`。所有响应都是 JSON，并且带有 CORS 头，便于后续接入浏览器或桌面调试工具。
+
+天气应用和表盘已接入 Open-Meteo，按 IP 定位的近似位置显示天气；Weather 详情包含温度、体感温度、高低温、湿度和风速。本地 QEMU 开发时在上述后端命令后加 `--location-dev-egress`，并确保后端能够访问定位与天气 HTTPS 服务。详见 [天气查询与验证](docs/weather-query.md)。其他健康指标仍是模拟数据。
 
 ## 编译真实固件
 
@@ -119,7 +123,7 @@ python qemu/ppm_to_png.py artifacts/qemu-real.ppm artifacts/qemu-real.png
 
 `run-qemu.ps1` 不重新编译固件，需要显式指定 `-BuildDir build-qemu`。脚本合并 bootloader、分区表和应用为 8 MB Flash 镜像后运行真实 QEMU。`-Seconds` 到时返回 124，按 Ctrl+C 停止返回 130。
 
-确认日志出现 `AIWatch firmware started`、`Returned from app_main()` 和 `Ethernet ready`，再检查 240×240 framebuffer 截图。浏览器访问 `http://127.0.0.1:8080/panel` 可投递虚拟按键。详见 [交互约定](docs/interaction-spec.md)、[QEMU 使用与历史启动问题](qemu/README.md)、[C++ 固件结构](docs/cpp-architecture.md) 和 [QEMU 显示性能与对比方法](docs/qemu-display-performance.md)。
+确认日志出现 `AIWatch firmware started`、`Returned from app_main()` 和 `Ethernet ready`，再检查 240×240 framebuffer 截图。浏览器访问 `http://127.0.0.1:8080/panel` 可投递虚拟按键。详见 [交互约定](docs/interaction-spec.md)、[IP 城市定位](docs/city-location.md)、[QEMU 使用与历史启动问题](qemu/README.md)、[C++ 固件结构](docs/cpp-architecture.md) 和 [QEMU 显示性能与对比方法](docs/qemu-display-performance.md)。
 
 真机 `build/` 默认使用 USB CDC、ST7789 和 Wi-Fi，不能代替专用 QEMU 构建。历史 USB CDC bootloader 阻塞已通过 QEMU 配置中的 UART0 控制台解决。
 

@@ -19,6 +19,8 @@ idf_component_register(
         "framework/app/app_registry.cpp"
         "framework/app/app_host.cpp"
         "framework/services/watch_state_service.cpp"
+        "framework/services/location_service.cpp"
+        "framework/services/weather_service.cpp"
         "framework/ui/widgets.cpp"
         "framework/ui/toast.cpp"
         "system_ui/system_ui.cpp"
@@ -30,6 +32,8 @@ idf_component_register(
         "network/remote_input.cpp"
         "network/network_manager.cpp"
         "network/watch_client.cpp"
+        "network/location_client.cpp"
+        "network/weather_client.cpp"
     INCLUDE_DIRS "."
     REQUIRES
         esp_http_client

@@ -1,5 +1,6 @@
 #include "system_ui/system_ui.hpp"
 #include <cstdio>
+#include <cstring>
 #include <new>
 #include "framework/ui/widgets.hpp"
 
@@ -62,6 +63,8 @@ void SystemUi::buildWatchScreen()
 
     weather_label_ = makeLabel(metrics, "--°C  --", LV_ALIGN_TOP_LEFT, 2, 2,
                                  lv_color_hex(0xF9C56B));
+    lv_obj_set_width(weather_label_, 142);
+    lv_label_set_long_mode(weather_label_, LV_LABEL_LONG_DOT);
     steps_label_ = makeLabel(metrics, "STEPS  ----", LV_ALIGN_TOP_LEFT, 2, 25,
                                lv_color_hex(0xB5C7FF));
     heart_label_ = makeLabel(metrics, "HR --", LV_ALIGN_TOP_RIGHT, -2, 2,
@@ -190,13 +193,15 @@ void SystemUi::setState(const WatchState *state)
     char buffer[64];
     setLabelText(time_label_, state->time);
     setLabelText(date_label_, state->date);
-    if (state->temperature_c == UnknownTemperature) {
-        snprintf(buffer, sizeof(buffer), "--°C  %s", state->weather);
+    const auto& weather = weather_.snapshot();
+    if (!weather.has_data) {
+        snprintf(buffer, sizeof(buffer), "--°C  --");
     } else {
-        snprintf(buffer, sizeof(buffer), "%d°C  %s", static_cast<int>(state->temperature_c),
-                 state->weather);
+        snprintf(buffer, sizeof(buffer), "%.0f°C %s%s", static_cast<double>(weather.temperature_c),
+                 weather.condition, weather.status == WeatherStatus::Stale ? " *" : "");
     }
-    setLabelText(weather_label_, buffer);
+    if (weather_label_ && std::strcmp(lv_label_get_text(weather_label_), buffer))
+        setLabelText(weather_label_, buffer);
     snprintf(buffer, sizeof(buffer), "STEPS  %lu", static_cast<unsigned long>(state->steps));
     setLabelText(steps_label_, buffer);
     snprintf(buffer, sizeof(buffer), "HR %u", static_cast<unsigned>(state->heart_rate));
